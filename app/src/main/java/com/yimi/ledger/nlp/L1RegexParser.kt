@@ -26,24 +26,27 @@ class L1RegexParser(
 
         val date = dates.resolveRelative(text, today) ?: today
         val income = isIncome(text)
-        val type = if (income) Categories.TYPE_INCOME else Categories.TYPE_EXPENSE
-        val category = resolveCategory(text, type)
+        val transfer = looksTransfer(text)
+        val type = when {
+            transfer -> Categories.TYPE_TRANSFER
+            income -> Categories.TYPE_INCOME
+            else -> Categories.TYPE_EXPENSE
+        }
+        val category = if (transfer) "转账" else resolveCategory(text, type)
         val note = extractNote(text)
-        if (note.isBlank() && category == "其他" && !income) {
+        val hasAccount = ACCOUNT_HINTS.any { text.contains(it) }
+        if (note.isBlank() && category == "其他" && !income && !transfer && !hasAccount) {
             return L1Result.Miss("ambiguous")
         }
 
-        return L1Result.Hit(
-            listOf(
-                ParsedTransaction(
-                    amount = amount,
-                    type = type,
-                    category = category,
-                    date = date.format(DateReferenceBuilder.ISO),
-                    note = note.ifBlank { category },
-                ).sanitized(),
-            ),
+        val parsed = ParsedTransaction(
+            amount = amount,
+            type = type,
+            category = category,
+            date = date.format(DateReferenceBuilder.ISO),
+            note = note.ifBlank { category },
         )
+        return L1Result.Hit(listOf(AccountResolver.resolve(text, parsed)))
     }
 
     /**
@@ -68,6 +71,12 @@ class L1RegexParser(
         if (COMPLEX_MARKERS.any { text.contains(it) } && AMOUNT.findAll(text).count() >= 2) return true
         if (text.length > 40 && AMOUNT.findAll(text).count() >= 2) return true
         return false
+    }
+
+    private fun looksTransfer(text: String): Boolean {
+        if (text.contains("转账") || text.contains("转到") || text.contains("转入")) return true
+        if (text.contains("还款") || text.contains("还信用卡") || text.contains("还花呗")) return true
+        return text.contains("转") && ACCOUNT_HINTS.count { text.contains(it) } >= 2
     }
 
     private fun isIncome(text: String): Boolean {
@@ -142,9 +151,11 @@ class L1RegexParser(
             "上周", "本周",
         )
 
+        private val ACCOUNT_HINTS = listOf("微信", "支付宝", "现金", "储蓄卡", "银行卡", "信用卡", "花呗")
+
         private val FILLER = listOf(
             "花了", "花", "用了", "付了", "支付", "消费", "记账", "一笔", "人民币",
-            "收到", "收了", "入账",
+            "收到", "收了", "入账", "微信", "支付宝", "现金", "储蓄卡", "银行卡", "信用卡", "花呗",
         )
 
         fun normalize(raw: String): String {

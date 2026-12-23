@@ -4,18 +4,56 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.yimi.ledger.data.DefaultCatalog
 
 @Database(
-    entities = [TransactionEntity::class],
-    version = 1,
+    entities = [
+        TransactionEntity::class,
+        LedgerEntity::class,
+        AccountEntity::class,
+        CategoryEntity::class,
+        BudgetEntity::class,
+        RecurringRuleEntity::class,
+        CurrencyRateEntity::class,
+    ],
+    version = 2,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
+    abstract fun ledgerDao(): LedgerDao
+    abstract fun accountDao(): AccountDao
+    abstract fun categoryDao(): CategoryDao
+    abstract fun budgetDao(): BudgetDao
+    abstract fun recurringDao(): RecurringDao
+    abstract fun currencyDao(): CurrencyDao
 
     companion object {
         @Volatile
         private var instance: AppDatabase? = null
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN ledgerId INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN accountId INTEGER")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN targetAccountId INTEGER")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN subcategory TEXT")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN reimburseStatus TEXT")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN debtKind TEXT")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN debtSettled INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN currency TEXT NOT NULL DEFAULT 'CNY'")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN originalAmount REAL")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN fxRate REAL NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN attachmentPath TEXT")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN recurringRuleId INTEGER")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN pendingPost INTEGER NOT NULL DEFAULT 0")
+                createNewTables(db)
+                seedDefaults(db)
+                db.execSQL("UPDATE transactions SET accountId = 3 WHERE accountId IS NULL")
+            }
+        }
 
         fun get(context: Context): AppDatabase {
             return instance ?: synchronized(this) {
@@ -23,7 +61,152 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "yimi_ledger.db",
-                ).fallbackToDestructiveMigration().build().also { instance = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .addCallback(object : Callback() {
+                        override fun onCreate(db: SupportSQLiteDatabase) {
+                            seedDefaults(db)
+                        }
+                    })
+                    .build()
+                    .also { instance = it }
+            }
+        }
+
+        fun resetInstanceForTests() {
+            instance?.close()
+            instance = null
+        }
+
+        fun createNewTables(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS ledgers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    name TEXT NOT NULL,
+                    archived INTEGER NOT NULL,
+                    sortOrder INTEGER NOT NULL,
+                    createdAt INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS accounts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    name TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    initialBalance REAL NOT NULL,
+                    creditLimit REAL,
+                    billDay INTEGER,
+                    repayDay INTEGER,
+                    archived INTEGER NOT NULL,
+                    sortOrder INTEGER NOT NULL,
+                    createdAt INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS categories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    name TEXT NOT NULL,
+                    type TEXT NOT NULL,
+                    parentId INTEGER,
+                    icon TEXT NOT NULL,
+                    color TEXT NOT NULL,
+                    sortOrder INTEGER NOT NULL,
+                    builtin INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS budgets (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    ledgerId INTEGER NOT NULL,
+                    yearMonth TEXT NOT NULL,
+                    category TEXT,
+                    amount REAL NOT NULL
+                )
+                """.trimIndent(),
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS recurring_rules (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    ledgerId INTEGER NOT NULL,
+                    kind TEXT NOT NULL,
+                    type TEXT NOT NULL,
+                    amount REAL NOT NULL,
+                    category TEXT NOT NULL,
+                    accountId INTEGER,
+                    note TEXT NOT NULL,
+                    frequency TEXT NOT NULL,
+                    dayOfMonth INTEGER,
+                    dayOfWeek INTEGER,
+                    totalAmount REAL,
+                    totalPeriods INTEGER,
+                    postedPeriods INTEGER NOT NULL,
+                    installmentAmount REAL,
+                    nextDate TEXT NOT NULL,
+                    lastPostedKey TEXT,
+                    autoPost INTEGER NOT NULL,
+                    enabled INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS currency_rates (
+                    code TEXT NOT NULL PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    rateToCny REAL NOT NULL,
+                    updatedAt INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
+        }
+
+        fun seedDefaults(db: SupportSQLiteDatabase) {
+            val now = System.currentTimeMillis()
+            db.execSQL(
+                "INSERT OR IGNORE INTO ledgers (id, name, archived, sortOrder, createdAt) VALUES (1, '${DefaultCatalog.DEFAULT_LEDGER_NAME}', 0, 0, $now)",
+            )
+            DefaultCatalog.accounts(now).forEach { account ->
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO accounts
+                    (id, name, kind, initialBalance, creditLimit, billDay, repayDay, archived, sortOrder, createdAt)
+                    VALUES (${account.id}, '${account.name}', '${account.kind}', ${account.initialBalance},
+                    ${account.creditLimit ?: "NULL"}, ${account.billDay ?: "NULL"}, ${account.repayDay ?: "NULL"},
+                    0, ${account.sortOrder}, $now)
+                    """.trimIndent(),
+                )
+            }
+            DefaultCatalog.categories().filter { it.parentId == null }.forEach { category ->
+                db.execSQL(
+                    """
+                    INSERT INTO categories (name, type, parentId, icon, color, sortOrder, builtin)
+                    SELECT '${category.name}', '${category.type}', NULL, '${category.icon}', '${category.color}', ${category.sortOrder}, 1
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM categories WHERE name = '${category.name}' AND type = '${category.type}' AND parentId IS NULL
+                    )
+                    """.trimIndent(),
+                )
+            }
+            db.execSQL(
+                """
+                INSERT INTO categories (name, type, parentId, icon, color, sortOrder, builtin)
+                SELECT '午餐', 'expense', id, 'food', '#D97706', 0, 1 FROM categories
+                WHERE name = '餐饮' AND type = 'expense' AND parentId IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM categories WHERE name = '午餐' AND parentId IS NOT NULL)
+                """.trimIndent(),
+            )
+            DefaultCatalog.currencies(now).forEach { rate ->
+                db.execSQL(
+                    "INSERT OR IGNORE INTO currency_rates (code, name, rateToCny, updatedAt) VALUES ('${rate.code}', '${rate.name}', ${rate.rateToCny}, $now)",
+                )
             }
         }
     }

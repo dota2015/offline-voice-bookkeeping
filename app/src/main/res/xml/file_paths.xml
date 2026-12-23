@@ -6,4 +6,7 @@
     <files-path
         name="models"
         path="models/" />
+    <files-path
+        name="receipts"
+        path="receipts/" />
 </paths>

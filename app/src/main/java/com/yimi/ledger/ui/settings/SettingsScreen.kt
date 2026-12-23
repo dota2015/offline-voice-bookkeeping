@@ -69,7 +69,14 @@ import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onOpenModels: () -> Unit) {
+fun SettingsScreen(
+    onOpenModels: () -> Unit,
+    onOpenBudget: () -> Unit = {},
+    onOpenCategories: () -> Unit = {},
+    onOpenRecurring: () -> Unit = {},
+    onOpenCurrency: () -> Unit = {},
+    onOpenLedgers: () -> Unit = {},
+) {
     val context = LocalContext.current
     val app = context.applicationContext as LedgerApp
     val settings by app.container.settings.settings.collectAsState(initial = com.yimi.ledger.data.AppSettings())
@@ -81,6 +88,26 @@ fun SettingsScreen(onOpenModels: () -> Unit) {
     var message by remember { mutableStateOf("") }
     var webDavOpen by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val createJson = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val json = withContext(Dispatchers.IO) { com.yimi.ledger.backup.FullBackup.export(app) }
+            context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+            message = "完整备份已导出"
+        }
+    }
+    val openJson = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText().orEmpty()
+            }
+            runCatching { com.yimi.ledger.backup.FullBackup.restore(app, text) }
+                .onSuccess { message = "备份已恢复" }
+                .onFailure { message = it.message ?: "恢复失败" }
+        }
+    }
 
     val createCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -124,8 +151,34 @@ fun SettingsScreen(onOpenModels: () -> Unit) {
             )
         }
 
+        SectionLabel("账本与分类")
+        GroupCard {
+            SettingsRow(title = "多账本管理", showChevron = true, onClick = onOpenLedgers)
+            HairlineDivider()
+            SettingsRow(title = "自定义分类", showChevron = true, onClick = onOpenCategories)
+            HairlineDivider()
+            SettingsRow(title = "月度与分类预算", showChevron = true, onClick = onOpenBudget)
+            HairlineDivider()
+            SettingsRow(title = "周期账单与分期", showChevron = true, onClick = onOpenRecurring)
+            HairlineDivider()
+            SettingsRow(title = "多币种汇率", showChevron = true, onClick = onOpenCurrency)
+        }
+
         SectionLabel("数据与备份")
         GroupCard {
+            SettingsRow(
+                title = "导出完整 JSON 备份",
+                subtitle = "账本、账户、分类、预算、周期规则与全部交易",
+                showChevron = true,
+                onClick = { createJson.launch("yimi-ledger-full.json") },
+            )
+            HairlineDivider()
+            SettingsRow(
+                title = "导入 JSON 备份",
+                showChevron = true,
+                onClick = { openJson.launch(arrayOf("application/json", "text/*")) },
+            )
+            HairlineDivider()
             SettingsRow(
                 title = "导出 CSV 表格",
                 subtitle = "UTF-8 BOM，Excel 可直接打开",
@@ -238,8 +291,12 @@ fun SettingsScreen(onOpenModels: () -> Unit) {
                             message = runCatching {
                                 withContext(Dispatchers.IO) {
                                     val bytes = app.container.webDav.restore(config, "yimi-ledger-backup.json")
-                                    val rows = BackupCodec.fromJson(bytes.toString(Charsets.UTF_8))
-                                    app.container.repository.replaceAll(rows)
+                                    val text = bytes.toString(Charsets.UTF_8)
+                                    runCatching { com.yimi.ledger.backup.FullBackup.restore(app, text) }
+                                        .getOrElse {
+                                            val rows = BackupCodec.fromJson(text)
+                                            app.container.repository.replaceAll(rows)
+                                        }
                                 }
                                 "恢复完成"
                             }.getOrElse { it.message ?: "恢复失败" }

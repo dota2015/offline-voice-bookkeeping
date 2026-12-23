@@ -75,9 +75,18 @@ fun StatsScreen(viewModel: StatsViewModel) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MonthPill(
-                label = "${state.month.year}年${state.month.monthValue}月",
+                label = if (state.range == com.yimi.ledger.ui.stats.StatsRange.YEAR) "${state.month.year}年" else "${state.month.year}年${state.month.monthValue}月",
                 onPrev = { viewModel.shiftMonth(-1) },
                 onNext = { viewModel.shiftMonth(1) },
+            )
+        }
+        Row(Modifier.padding(top = 8.dp)) {
+            SegmentedToggle(
+                left = "按月",
+                right = "按年",
+                leftSelected = state.range == com.yimi.ledger.ui.stats.StatsRange.MONTH,
+                onLeft = { viewModel.setRange(com.yimi.ledger.ui.stats.StatsRange.MONTH) },
+                onRight = { viewModel.setRange(com.yimi.ledger.ui.stats.StatsRange.YEAR) },
             )
             SegmentedToggle(
                 left = "支出",
@@ -133,15 +142,35 @@ fun StatsScreen(viewModel: StatsViewModel) {
         }
         Spacer(Modifier.height(10.dp))
         YimiCard {
-            Text(if (expenseMode) "每日支出趋势" else "每日收入趋势", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 16.sp)
+            Text(
+                if (state.range == com.yimi.ledger.ui.stats.StatsRange.YEAR) {
+                    if (expenseMode) "全年每月支出" else "全年每月收入"
+                } else if (expenseMode) "每日支出趋势" else "每日收入趋势",
+                fontWeight = FontWeight.SemiBold,
+                color = Ink,
+                fontSize = 16.sp,
+            )
             val visibleDaily = visibleTrendDays(state.month, state.daily)
-            val series = visibleDaily.map { if (expenseMode) it.expense.toFloat() else it.income.toFloat() }
+            val series = if (state.range == com.yimi.ledger.ui.stats.StatsRange.YEAR) {
+                state.yearly.map { if (expenseMode) it.expense.toFloat() else it.income.toFloat() }
+            } else {
+                visibleDaily.map { if (expenseMode) it.expense.toFloat() else it.income.toFloat() }
+            }
+            val labels = if (state.range == com.yimi.ledger.ui.stats.StatsRange.YEAR) state.yearly.map { it.month } else visibleDaily.map { it.date }
             TrendChart(
                 values = series,
-                dates = visibleDaily.map { it.date },
+                dates = labels,
                 color = accent,
                 modifier = Modifier.fillMaxWidth().height(136.dp).padding(top = 6.dp),
             )
+            if (state.range == com.yimi.ledger.ui.stats.StatsRange.YEAR) {
+                Text(
+                    "全年支出 ${moneyYuan(state.expenseTotal)} · 收入 ${moneyYuan(state.incomeTotal)} · 结余 ${moneyYuan(state.incomeTotal - state.expenseTotal)}",
+                    color = InkSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
         }
         Spacer(Modifier.height(10.dp))
         YimiCard {

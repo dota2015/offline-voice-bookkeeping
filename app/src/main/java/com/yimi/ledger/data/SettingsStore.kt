@@ -3,6 +3,7 @@ package com.yimi.ledger.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +21,7 @@ data class WebDavConfig(
 data class AppSettings(
     val webDav: WebDavConfig = WebDavConfig(),
     val paymentListenerEnabled: Boolean = false,
+    val currentLedgerId: Long = 1L,
 )
 
 class SettingsStore(private val context: Context) {
@@ -32,6 +34,7 @@ class SettingsStore(private val context: Context) {
                 autoBackup = prefs[KEY_AUTO] ?: false,
             ),
             paymentListenerEnabled = prefs[KEY_PAY] ?: false,
+            currentLedgerId = prefs[KEY_LEDGER] ?: 1L,
         )
     }
 
@@ -48,11 +51,16 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { it[KEY_PAY] = enabled }
     }
 
+    suspend fun setCurrentLedger(id: Long) {
+        context.dataStore.edit { it[KEY_LEDGER] = id }
+    }
+
     companion object {
         private val KEY_URL = stringPreferencesKey("webdav_url")
         private val KEY_USER = stringPreferencesKey("webdav_user")
         private val KEY_PASS = stringPreferencesKey("webdav_pass")
         private val KEY_AUTO = booleanPreferencesKey("webdav_auto")
         private val KEY_PAY = booleanPreferencesKey("payment_listener")
+        private val KEY_LEDGER = longPreferencesKey("current_ledger")
     }
 }

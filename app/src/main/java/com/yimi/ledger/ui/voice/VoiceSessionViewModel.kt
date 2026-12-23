@@ -16,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 enum class VoicePhase {
@@ -171,7 +172,8 @@ class VoiceSessionViewModel(
     suspend fun saveDrafts() {
         val drafts = _state.value.drafts.filter { it.amount > 0 }
         if (drafts.isEmpty()) return
-        container.repository.insertParsed(drafts, _state.value.rawText)
+        val ledgerId = container.settings.settings.first().currentLedgerId
+        container.repository.insertParsed(drafts, _state.value.rawText, ledgerId)
         dismissConfirm()
     }
 

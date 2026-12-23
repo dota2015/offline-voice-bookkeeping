@@ -39,6 +39,7 @@ class TransactionJsonParser(
         if (amount <= 0.0) return null
         val typeRaw = readString(obj, "type").orEmpty().lowercase()
         val type = when {
+            typeRaw.contains("transfer") || typeRaw.contains("转账") -> Categories.TYPE_TRANSFER
             typeRaw.contains("income") || typeRaw.contains("收入") -> Categories.TYPE_INCOME
             else -> Categories.TYPE_EXPENSE
         }

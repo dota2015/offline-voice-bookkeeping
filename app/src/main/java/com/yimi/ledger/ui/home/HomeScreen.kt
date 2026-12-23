@@ -87,6 +87,8 @@ fun HomeScreen(
     asrReady: Boolean = true,
     llmReady: Boolean = true,
     onOpenModels: () -> Unit = {},
+    onOpenBudget: () -> Unit = {},
+    accounts: List<com.yimi.ledger.data.db.AccountEntity> = emptyList(),
 ) {
     val home by homeViewModel.state.collectAsState()
     val voice by voiceViewModel.state.collectAsState()
@@ -98,10 +100,62 @@ fun HomeScreen(
     var keyboardOpen by remember { mutableStateOf(false) }
     var missingModelPrompt by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var pendingAttachIndex by remember { mutableStateOf<Int?>(null) }
+    val pickReceipt = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+    ) { uri ->
+        val index = pendingAttachIndex
+        if (uri != null && index != null) {
+            val path = com.yimi.ledger.backup.ReceiptStore.copyFromUri(context, uri)
+            val drafts = voice.drafts.toMutableList()
+            if (index in drafts.indices) {
+                drafts[index] = drafts[index].copy(attachmentPath = path)
+                voiceViewModel.updateDrafts(drafts)
+            }
+        }
+        pendingAttachIndex = null
+    }
 
     Box(Modifier.fillMaxSize().background(Bg)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    home.currentLedgerName,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(SurfaceWhite)
+                        .border(1.dp, Hairline, RoundedCornerShape(999.dp))
+                        .clickable {
+                            val ids = home.ledgers.map { it.id }
+                            if (ids.isNotEmpty()) {
+                                val idx = ids.indexOf(home.currentLedgerId).let { if (it < 0) 0 else it }
+                                homeViewModel.switchLedger(ids[(idx + 1) % ids.size])
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    color = Ink,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                )
+                Text(
+                    if (home.calendarMode) "列表" else "日历",
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(SurfaceWhite)
+                        .border(1.dp, Hairline, RoundedCornerShape(999.dp))
+                        .clickable { homeViewModel.toggleCalendar() }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    color = Ink,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                )
+            }
+            Spacer(Modifier.height(10.dp))
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -146,7 +200,16 @@ fun HomeScreen(
                     },
                 )
             }
-            HeroCard(expense = home.expense, income = home.income)
+            HeroCard(expense = home.expense, income = home.income, budget = home.budget, onOpenBudget = onOpenBudget)
+            if (home.calendarMode) {
+                CalendarMonth(
+                    month = home.month,
+                    expense = home.dailyExpense,
+                    income = home.dailyIncome,
+                    selected = home.selectedDate,
+                    onSelect = { homeViewModel.selectDate(it) },
+                )
+            }
             if (!asrReady || !llmReady) {
                 Text(
                     when {
@@ -337,6 +400,11 @@ fun HomeScreen(
                 onChange = voiceViewModel::updateDrafts,
                 onSave = { scope.launch { voiceViewModel.saveDrafts() } },
                 onDismiss = { voiceViewModel.dismissConfirm() },
+                accounts = accounts,
+                onPickAttachment = { index ->
+                    pendingAttachIndex = index
+                    pickReceipt.launch("image/*")
+                },
             )
         }
     }
@@ -382,6 +450,7 @@ fun HomeScreen(
                     },
                     onDismiss = { editing = null },
                     compactActions = true,
+                    accounts = accounts,
                 )
             },
             containerColor = SurfaceWhite,
@@ -390,8 +459,13 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HeroCard(expense: Double, income: Double) {
-    YimiCard(modifier = Modifier.padding(top = 14.dp), radius = 20.dp) {
+private fun HeroCard(
+    expense: Double,
+    income: Double,
+    budget: com.yimi.ledger.data.calc.BudgetSnapshot?,
+    onOpenBudget: () -> Unit,
+) {
+    YimiCard(modifier = Modifier.padding(top = 14.dp).clickable(onClick = onOpenBudget), radius = 20.dp) {
         Text("本月支出", color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         MoneyText(expense, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
         HorizontalDivider(Modifier.padding(vertical = 14.dp), color = DividerSoft)
@@ -403,6 +477,78 @@ private fun HeroCard(expense: Double, income: Double) {
             Column(Modifier.weight(1f)) {
                 Text("本月结余", color = InkSecondary, fontSize = 12.sp)
                 MoneyText(income - expense, color = Ink, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        if (budget != null) {
+            val pct = if (budget.totalBudget <= 0) 0f else (budget.spent / budget.totalBudget).toFloat().coerceIn(0f, 1f)
+            Text(
+                "本月预算 ${moneyYuan(budget.totalBudget)} · 剩余 ${moneyYuan(budget.remaining)} · 日均可用 ${moneyYuan(budget.dailyAvailable)}",
+                color = if (budget.overspent) ExpenseRed else InkSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(DividerSoft),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(pct)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (budget.overspent) ExpenseRed else Ink),
+                )
+            }
+        } else {
+            Text("点击设置本月预算", color = InkTertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
+        }
+    }
+}
+
+@Composable
+private fun CalendarMonth(
+    month: java.time.YearMonth,
+    expense: Map<String, Double>,
+    income: Map<String, Double>,
+    selected: String?,
+    onSelect: (String) -> Unit,
+) {
+    val firstDow = month.atDay(1).dayOfWeek.value % 7
+    val days = month.lengthOfMonth()
+    YimiCard(modifier = Modifier.padding(top = 12.dp), radius = 16.dp) {
+        Text("账单日历", fontWeight = FontWeight.SemiBold, color = Ink)
+        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            (0 until 6).forEach { week ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    (0 until 7).forEach { dow ->
+                        val dayNum = week * 7 + dow - firstDow + 1
+                        if (dayNum in 1..days) {
+                            val date = month.atDay(dayNum).toString()
+                            val active = date == selected
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (active) Ink else FillMuted)
+                                    .clickable { onSelect(date) }
+                                    .padding(vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text("$dayNum", color = if (active) Color.White else Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                val exp = expense[date] ?: 0.0
+                                if (exp > 0) {
+                                    Text("%.0f".format(exp), color = if (active) Color.White else ExpenseRed, fontSize = 9.sp)
+                                }
+                            }
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
             }
         }
     }

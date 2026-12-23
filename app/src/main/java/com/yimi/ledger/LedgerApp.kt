@@ -19,6 +19,10 @@ class LedgerApp : Application() {
         container = AppContainer(this)
         ModelPaths.importFromExternalIfNeeded(this)
         container.modelManager.refresh()
+        container.appScope.launch {
+            runCatching { container.books.ensureReady() }
+            runCatching { container.books.postDueRecurring() }
+        }
         if (isRobolectricRuntime()) {
             // Unit-test / screenshot runs must not unpack the 1.8GB bundled weights.
             container.modelManager.finishInitWithoutExtraction()

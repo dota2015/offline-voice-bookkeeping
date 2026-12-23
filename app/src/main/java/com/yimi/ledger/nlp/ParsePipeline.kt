@@ -1,6 +1,7 @@
 package com.yimi.ledger.nlp
 
 import com.yimi.ledger.data.model.ParseOutcome
+import com.yimi.ledger.nlp.AccountResolver
 import com.yimi.ledger.llama.LlamaEngine
 import com.yimi.ledger.llama.ModelLifecycleManager
 import java.io.File
@@ -21,6 +22,7 @@ class ParsePipeline(
                 val model = llmModelFile()
                 if (model != null && llama.isNativeAvailable) {
                     val items = runCatching { l2.parse(cleaned, model.absolutePath, today) }.getOrDefault(emptyList())
+                        .map { AccountResolver.resolve(cleaned, it) }
                     lifecycle.scheduleIdleUnload()
                     if (items.isNotEmpty()) {
                         return ParseOutcome(items, cleaned, engine = "L2")

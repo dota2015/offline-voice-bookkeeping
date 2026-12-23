@@ -28,6 +28,10 @@ object BackupCodec {
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
 
     fun toJson(rows: List<TransactionEntity>): String {
+        return toJsonLegacy(rows)
+    }
+
+    fun toJsonLegacy(rows: List<TransactionEntity>): String {
         val snap = BackupSnapshot(
             transactions = rows.map {
                 BackupTxn(it.id, it.amount, it.type, it.category, it.date, it.note, it.rawText, it.createdAt)

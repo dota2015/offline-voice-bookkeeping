@@ -49,6 +49,8 @@ fun ConfirmSheet(
     onSave: () -> Unit,
     onDismiss: () -> Unit,
     compactActions: Boolean = false,
+    accounts: List<com.yimi.ledger.data.db.AccountEntity> = emptyList(),
+    onPickAttachment: ((Int) -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -73,6 +75,8 @@ fun ConfirmSheet(
         drafts.forEachIndexed { index, item ->
             DraftEditor(
                 item = item,
+                accounts = accounts,
+                onPickAttachment = onPickAttachment?.let { picker -> { picker(index) } },
                 onChange = { updated ->
                     onChange(drafts.toMutableList().also { it[index] = updated })
                 },
@@ -134,6 +138,8 @@ fun ConfirmSheet(
 @Composable
 private fun DraftEditor(
     item: ParsedTransaction,
+    accounts: List<com.yimi.ledger.data.db.AccountEntity>,
+    onPickAttachment: (() -> Unit)?,
     onChange: (ParsedTransaction) -> Unit,
 ) {
     Column(
@@ -148,17 +154,17 @@ private fun DraftEditor(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SegmentedToggle(
-                left = "支出",
-                right = "收入",
-                leftSelected = item.type == Categories.TYPE_EXPENSE,
-                onLeft = {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TypeChip("支出", item.type == Categories.TYPE_EXPENSE) {
                     onChange(item.copy(type = Categories.TYPE_EXPENSE, category = Categories.normalize(Categories.TYPE_EXPENSE, item.category)))
-                },
-                onRight = {
+                }
+                TypeChip("收入", item.type == Categories.TYPE_INCOME) {
                     onChange(item.copy(type = Categories.TYPE_INCOME, category = Categories.normalize(Categories.TYPE_INCOME, item.category)))
-                },
-            )
+                }
+                TypeChip("转账", item.type == Categories.TYPE_TRANSFER) {
+                    onChange(item.copy(type = Categories.TYPE_TRANSFER, category = "转账"))
+                }
+            }
             Text(
                 item.date,
                 modifier = Modifier
@@ -201,11 +207,39 @@ private fun DraftEditor(
                 },
             )
         }
-        CategoryGrid(
-            categories = Categories.of(item.type),
-            selected = item.category,
-            onSelect = { onChange(item.copy(category = it)) },
-        )
+        if (item.type != Categories.TYPE_TRANSFER) {
+            CategoryGrid(
+                categories = Categories.of(item.type),
+                selected = item.category,
+                onSelect = { onChange(item.copy(category = it)) },
+            )
+        }
+        if (accounts.isNotEmpty()) {
+            Text(if (item.type == Categories.TYPE_TRANSFER) "转出账户" else "账户", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+            AccountPills(accounts, item.account) { onChange(item.copy(account = it)) }
+            if (item.type == Categories.TYPE_TRANSFER) {
+                Text("转入账户", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                AccountPills(accounts, item.targetAccount) { onChange(item.copy(targetAccount = it)) }
+            }
+        }
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TypeChip(if (item.currency == "CNY") "CNY" else item.currency, true) {
+                val next = when (item.currency) {
+                    "CNY" -> "USD"
+                    "USD" -> "HKD"
+                    "HKD" -> "JPY"
+                    "JPY" -> "EUR"
+                    else -> "CNY"
+                }
+                onChange(item.copy(currency = next))
+            }
+            TypeChip(if (item.reimburseStatus == "pending") "待报销" else "报销", item.reimburseStatus != null) {
+                onChange(item.copy(reimburseStatus = if (item.reimburseStatus == null) "pending" else if (item.reimburseStatus == "pending") "done" else null))
+            }
+            TypeChip(if (item.attachmentPath.isNullOrBlank()) "小票" else "已附小票", !item.attachmentPath.isNullOrBlank()) {
+                onPickAttachment?.invoke()
+            }
+        }
         BasicTextField(
             value = item.note,
             onValueChange = { onChange(item.copy(note = it)) },
@@ -253,6 +287,39 @@ private fun CategoryGrid(
                     )
                 }
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TypeChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) Ink else SurfaceWhite)
+            .border(1.dp, if (selected) Ink else Hairline, RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        color = if (selected) Color.White else Ink,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+    )
+}
+
+@Composable
+private fun AccountPills(
+    accounts: List<com.yimi.ledger.data.db.AccountEntity>,
+    selected: String?,
+    onSelect: (String) -> Unit,
+) {
+    Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        accounts.filter { !it.archived }.chunked(4).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { account ->
+                    TypeChip(account.name, account.name == selected) { onSelect(account.name) }
+                }
             }
         }
     }

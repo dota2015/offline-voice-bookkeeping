@@ -24,7 +24,7 @@ class BackupWorker(
         if (settings.webDav.username.isBlank()) return Result.success()
         return try {
             val rows = app.container.repository.getAll()
-            val json = BackupCodec.toJson(rows)
+            val json = FullBackup.export(app)
             app.container.webDav.backup(
                 settings.webDav,
                 "yimi-ledger-backup.json",

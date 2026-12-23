@@ -14,13 +14,14 @@ object BookkeepingPrompt {
 
 规则：
 1. 数组中每个对象必须包含字段：amount, type, category, date, note。
-2. type 只能是 "expense" 或 "income"。
+2. type 只能是 "expense"、"income" 或 "transfer"。
 3. 支出 category 只能是：餐饮、交通、购物、娱乐、居住、医疗、通讯、其他。
 4. 收入 category 只能是：工资、兼职、红包、理财、其他。
-5. date 必须是 YYYY-MM-DD，并优先使用下面的日期对照表。
-6. amount 为数字，单位人民币元。
-7. 一句话里有多笔账时，输出多个对象。
-8. note 保留简短中文备注。
+5. 转账 category 使用 "其他" 或 "转账" 均可，note 写清转出和转入账户。
+6. date 必须是 YYYY-MM-DD，并优先使用下面的日期对照表。
+7. amount 为数字，单位人民币元。
+8. 一句话里有多笔账时，输出多个对象。
+9. note 保留简短中文备注，并保留微信、支付宝、现金、储蓄卡、信用卡、花呗等账户名。
 
 ${dateTable.asPromptBlock()}
 

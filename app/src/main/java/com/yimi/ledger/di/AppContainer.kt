@@ -6,6 +6,7 @@ import com.yimi.ledger.audio.AudioCapture
 import com.yimi.ledger.backup.WebDavClient
 import com.yimi.ledger.data.SettingsStore
 import com.yimi.ledger.data.db.AppDatabase
+import com.yimi.ledger.data.repo.LedgerBooks
 import com.yimi.ledger.data.repo.TransactionRepository
 import com.yimi.ledger.llama.LlamaBridge
 import com.yimi.ledger.llama.ModelLifecycleManager
@@ -24,7 +25,12 @@ class AppContainer(context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val database = AppDatabase.get(appContext)
-    val repository = TransactionRepository(database.transactionDao())
+    val books = LedgerBooks(database)
+    val repository = TransactionRepository(
+        dao = database.transactionDao(),
+        accountDao = database.accountDao(),
+        currencyLookup = { database.currencyDao().getAll() },
+    )
     val settings = SettingsStore(appContext)
     val modelManager = ModelManager(appContext)
     val asr = SherpaOnnxAsrEngine(appContext)

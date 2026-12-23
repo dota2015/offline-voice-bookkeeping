@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
@@ -32,8 +33,14 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.yimi.ledger.data.model.ParsedTransaction
+import com.yimi.ledger.ui.assets.AssetsScreen
 import com.yimi.ledger.ui.home.HomeScreen
 import com.yimi.ledger.ui.home.HomeViewModel
+import com.yimi.ledger.ui.manage.BudgetScreen
+import com.yimi.ledger.ui.manage.CategoryScreen
+import com.yimi.ledger.ui.manage.CurrencyScreen
+import com.yimi.ledger.ui.manage.LedgerManageScreen
+import com.yimi.ledger.ui.manage.RecurringScreen
 import com.yimi.ledger.ui.models.BundledInitOverlay
 import com.yimi.ledger.ui.models.ModelsScreen
 import com.yimi.ledger.ui.settings.SettingsScreen
@@ -65,9 +72,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             YimiTheme {
                 var tab by remember { mutableStateOf(Tab.HOME) }
-                var showModels by remember { mutableStateOf(false) }
+                var overlay by remember { mutableStateOf<Overlay?>(null) }
                 val init by container.modelManager.initState.collectAsState()
                 val modelStates by container.modelManager.states.collectAsState()
+                val accounts by container.books.observeAccounts().collectAsState(initial = emptyList())
                 val asrReady = modelStates.find { it.spec.id == com.yimi.ledger.models.ModelCatalog.ASR.id }?.installed == true
                 val llmReady = modelStates.find { it.spec.id == com.yimi.ledger.models.ModelCatalog.LLM_MINICPM.id }?.installed == true
                 LaunchedEffect(init.done, asrReady) { voiceViewModel.refreshAsrHint() }
@@ -85,7 +93,7 @@ class MainActivity : ComponentActivity() {
                 Scaffold(
                     containerColor = Bg,
                     bottomBar = {
-                        if (!showModels) {
+                        if (overlay == null) {
                             NavigationBar(
                                 containerColor = SurfaceWhite,
                                 tonalElevation = 0.dp,
@@ -94,7 +102,7 @@ class MainActivity : ComponentActivity() {
                                     selected = tab == Tab.HOME,
                                     onClick = { tab = Tab.HOME },
                                     icon = { Icon(Icons.Outlined.Home, contentDescription = "首页") },
-                                    label = { Text("首页") },
+                                    label = { Text("明细") },
                                     colors = navColors,
                                 )
                                 NavigationBarItem(
@@ -102,6 +110,13 @@ class MainActivity : ComponentActivity() {
                                     onClick = { tab = Tab.STATS },
                                     icon = { Icon(Icons.Outlined.BarChart, contentDescription = "统计") },
                                     label = { Text("统计") },
+                                    colors = navColors,
+                                )
+                                NavigationBarItem(
+                                    selected = tab == Tab.ASSETS,
+                                    onClick = { tab = Tab.ASSETS },
+                                    icon = { Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = "资产") },
+                                    label = { Text("资产") },
                                     colors = navColors,
                                 )
                                 NavigationBarItem(
@@ -116,21 +131,38 @@ class MainActivity : ComponentActivity() {
                     },
                 ) { padding ->
                     androidx.compose.foundation.layout.Box(Modifier.padding(padding)) {
-                        when {
-                            showModels -> ModelsScreen(
+                        when (overlay) {
+                            Overlay.MODELS -> ModelsScreen(
                                 manager = container.modelManager,
-                                onBack = { showModels = false },
+                                onBack = { overlay = null },
                             )
-                            tab == Tab.HOME -> HomeScreen(
-                                homeViewModel = homeViewModel,
-                                voiceViewModel = voiceViewModel,
-                                onRequestMic = { requestNeededPermissions() },
-                                asrReady = asrReady,
-                                llmReady = llmReady,
-                                onOpenModels = { showModels = true },
-                            )
-                            tab == Tab.STATS -> StatsScreen(statsViewModel)
-                            else -> SettingsScreen(onOpenModels = { showModels = true })
+                            Overlay.BUDGET -> BudgetScreen(onBack = { overlay = null })
+                            Overlay.CATEGORY -> CategoryScreen(onBack = { overlay = null })
+                            Overlay.RECURRING -> RecurringScreen(onBack = { overlay = null })
+                            Overlay.CURRENCY -> CurrencyScreen(onBack = { overlay = null })
+                            Overlay.LEDGERS -> LedgerManageScreen(onBack = { overlay = null })
+                            null -> when (tab) {
+                                Tab.HOME -> HomeScreen(
+                                    homeViewModel = homeViewModel,
+                                    voiceViewModel = voiceViewModel,
+                                    onRequestMic = { requestNeededPermissions() },
+                                    asrReady = asrReady,
+                                    llmReady = llmReady,
+                                    onOpenModels = { overlay = Overlay.MODELS },
+                                    onOpenBudget = { overlay = Overlay.BUDGET },
+                                    accounts = accounts,
+                                )
+                                Tab.STATS -> StatsScreen(statsViewModel)
+                                Tab.ASSETS -> AssetsScreen()
+                                Tab.SETTINGS -> SettingsScreen(
+                                    onOpenModels = { overlay = Overlay.MODELS },
+                                    onOpenBudget = { overlay = Overlay.BUDGET },
+                                    onOpenCategories = { overlay = Overlay.CATEGORY },
+                                    onOpenRecurring = { overlay = Overlay.RECURRING },
+                                    onOpenCurrency = { overlay = Overlay.CURRENCY },
+                                    onOpenLedgers = { overlay = Overlay.LEDGERS },
+                                )
+                            }
                         }
                     }
                 }
@@ -167,7 +199,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab { HOME, STATS, SETTINGS }
+private enum class Tab { HOME, STATS, ASSETS, SETTINGS }
+private enum class Overlay { MODELS, BUDGET, CATEGORY, RECURRING, CURRENCY, LEDGERS }
 
 @Suppress("UNUSED")
 private fun unusedFactory(): ViewModelProvider.Factory? = null

@@ -9,9 +9,20 @@ data class ParsedTransaction(
     val category: String,
     val date: String,
     val note: String,
+    val account: String? = null,
+    val targetAccount: String? = null,
+    val subcategory: String? = null,
+    val currency: String = "CNY",
+    val reimburseStatus: String? = null,
+    val attachmentPath: String? = null,
+    val debtKind: String? = null,
 ) {
     fun sanitized(): ParsedTransaction {
-        val safeType = if (type == Categories.TYPE_INCOME) Categories.TYPE_INCOME else Categories.TYPE_EXPENSE
+        val safeType = when (type) {
+            Categories.TYPE_INCOME -> Categories.TYPE_INCOME
+            Categories.TYPE_TRANSFER -> Categories.TYPE_TRANSFER
+            else -> Categories.TYPE_EXPENSE
+        }
         val safeAmount = if (amount.isFinite() && amount > 0) amount else 0.0
         return copy(
             amount = safeAmount,
@@ -19,6 +30,9 @@ data class ParsedTransaction(
             category = Categories.normalize(safeType, category),
             date = date.ifBlank { "" },
             note = note.trim(),
+            account = account?.trim()?.ifBlank { null },
+            targetAccount = targetAccount?.trim()?.ifBlank { null },
+            currency = currency.ifBlank { "CNY" }.uppercase(),
         )
     }
 }
