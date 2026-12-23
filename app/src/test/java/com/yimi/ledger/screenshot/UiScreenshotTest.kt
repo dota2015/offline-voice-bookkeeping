@@ -5,7 +5,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.yimi.ledger.LedgerApp
@@ -57,8 +56,9 @@ class UiScreenshotTest {
 
     @Test
     fun captureHome() {
-        composeRule.onNodeWithText("一米记账").assertExists()
+        composeRule.onNodeWithText("本月支出").assertExists()
         composeRule.onNodeWithText("按住说话").assertExists()
+        composeRule.onNodeWithText("午饭").assertExists()
         capture("/opt/cursor/artifacts/screen-1-home.png")
     }
 
@@ -81,7 +81,8 @@ class UiScreenshotTest {
         composeRule.waitUntil(8_000) {
             composeRule.onAllNodesWithTextSafe("确认记账")
         }
-        composeRule.onNodeWithText("识别原文：昨天打车25，今天买咖啡18").assertExists()
+        composeRule.onNodeWithText("昨天打车25，今天买咖啡18", substring = true).assertExists()
+        composeRule.onNodeWithText("保存 (2笔)").assertExists()
         composeRule.waitUntil(8_000) {
             composeRule.onAllNodesWithTextSafe("买咖啡") && composeRule.onAllNodesWithTextSafe("打车")
         }
@@ -96,6 +97,7 @@ class UiScreenshotTest {
         composeRule.waitUntil(8_000) {
             composeRule.onAllNodesWithTextSafe("分类占比")
         }
+        composeRule.onNodeWithText("分类排行").assertExists()
         capture("/opt/cursor/artifacts/screen-3-stats.png")
     }
 
@@ -103,20 +105,18 @@ class UiScreenshotTest {
     fun captureSettingsAndModels() {
         composeRule.onNodeWithText("设置").performClick()
         composeRule.waitUntil(8_000) {
-            composeRule.onAllNodesWithTextSafe("打开模型管理")
+            composeRule.onAllNodesWithTextSafe("管理与重新解压")
         }
-        composeRule.onNodeWithText("CSV 导出").assertExists()
-        composeRule.onNodeWithText("WebDAV 备份 / 恢复").assertExists()
-        composeRule.onNodeWithText("支付通知监听（默认关闭）").assertExists()
-        composeRule.onNodeWithText("打开系统通知使用权设置").performScrollTo()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("启用通知解析").assertExists()
-        composeRule.onNodeWithText("打开系统通知使用权设置").assertExists()
+        composeRule.onNodeWithText("端侧 AI 模型").assertExists()
+        composeRule.onNodeWithText("导出 CSV 表格").assertExists()
+        composeRule.onNodeWithText("WebDAV 自动备份").assertExists()
+        composeRule.onNodeWithText("支付通知自动记账（微信 / 支付宝）").assertExists()
+        composeRule.onNodeWithText("系统通知权限设置").assertExists()
         assertTrue(composeRule.onAllNodesWithTextSafe("SenseVoice-Small"))
         assertTrue(composeRule.onAllNodesWithTextSafe("MiniCPM5-2B"))
         assertTrue(composeRule.onAllNodesWithTextSafe("已内置就绪"))
         capture("/opt/cursor/artifacts/screen-4-settings-models.png")
-        composeRule.onNodeWithText("打开模型管理").performClick()
+        composeRule.onNodeWithText("管理与重新解压").performClick()
         composeRule.waitUntil(8_000) {
             composeRule.onAllNodesWithTextSafe("模型管理")
         }

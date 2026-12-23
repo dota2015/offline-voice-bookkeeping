@@ -36,9 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.yimi.ledger.ui.confirm.ConfirmSheet
 import com.yimi.ledger.ui.models.BundledInitOverlay
-import com.yimi.ledger.ui.theme.Cream
-import com.yimi.ledger.ui.theme.CreamCard
-import com.yimi.ledger.ui.theme.Terracotta
+import com.yimi.ledger.ui.theme.Bg
+import com.yimi.ledger.ui.theme.Ink
+import com.yimi.ledger.ui.theme.SurfaceWhite
 import com.yimi.ledger.ui.theme.YimiTheme
 import com.yimi.ledger.ui.voice.VoicePhase
 import com.yimi.ledger.ui.voice.VoiceSessionViewModel
@@ -79,7 +79,7 @@ class QuickVoiceActivity : ComponentActivity() {
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                            .background(Cream)
+                            .background(SurfaceWhite)
                             .padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -91,7 +91,7 @@ class QuickVoiceActivity : ComponentActivity() {
                             Modifier
                                 .size(84.dp)
                                 .clip(CircleShape)
-                                .background(Terracotta)
+                                .background(Ink)
                                 .pointerInput(Unit) {
                                     detectTapGestures(
                                         onPress = {
@@ -140,4 +140,4 @@ class QuickVoiceActivity : ComponentActivity() {
 }
 
 @Suppress("UNUSED")
-private val unusedCard = CreamCard
+private val unusedBg = Bg

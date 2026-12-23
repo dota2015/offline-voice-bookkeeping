@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +26,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -36,6 +39,10 @@ import com.yimi.ledger.ui.models.ModelsScreen
 import com.yimi.ledger.ui.settings.SettingsScreen
 import com.yimi.ledger.ui.stats.StatsScreen
 import com.yimi.ledger.ui.stats.StatsViewModel
+import com.yimi.ledger.ui.theme.Bg
+import com.yimi.ledger.ui.theme.Ink
+import com.yimi.ledger.ui.theme.InkTertiary
+import com.yimi.ledger.ui.theme.SurfaceWhite
 import com.yimi.ledger.ui.theme.YimiTheme
 import com.yimi.ledger.ui.voice.VoiceSessionViewModel
 import kotlinx.serialization.json.Json
@@ -65,27 +72,41 @@ class MainActivity : ComponentActivity() {
                     BundledInitOverlay(init)
                     return@YimiTheme
                 }
+                val navColors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = Ink,
+                    selectedTextColor = Ink,
+                    indicatorColor = Color.Transparent,
+                    unselectedIconColor = InkTertiary,
+                    unselectedTextColor = InkTertiary,
+                )
                 Scaffold(
+                    containerColor = Bg,
                     bottomBar = {
                         if (!showModels) {
-                            NavigationBar {
+                            NavigationBar(
+                                containerColor = SurfaceWhite,
+                                tonalElevation = 0.dp,
+                            ) {
                                 NavigationBarItem(
                                     selected = tab == Tab.HOME,
                                     onClick = { tab = Tab.HOME },
                                     icon = { Icon(Icons.Outlined.Home, contentDescription = "首页") },
                                     label = { Text("首页") },
+                                    colors = navColors,
                                 )
                                 NavigationBarItem(
                                     selected = tab == Tab.STATS,
                                     onClick = { tab = Tab.STATS },
                                     icon = { Icon(Icons.Outlined.BarChart, contentDescription = "统计") },
                                     label = { Text("统计") },
+                                    colors = navColors,
                                 )
                                 NavigationBarItem(
                                     selected = tab == Tab.SETTINGS,
                                     onClick = { tab = Tab.SETTINGS },
                                     icon = { Icon(Icons.Outlined.Settings, contentDescription = "设置") },
                                     label = { Text("设置") },
+                                    colors = navColors,
                                 )
                             }
                         }

@@ -12,7 +12,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
-import com.yimi.ledger.ui.theme.Terracotta
+import com.yimi.ledger.ui.theme.Ink
 
 @Composable
 fun Waveform(
@@ -36,7 +36,7 @@ fun Waveform(
             val h = size.height * value
             val x = gap + index * (barWidth + gap)
             drawRoundRect(
-                color = Terracotta.copy(alpha = 0.35f + value * 0.65f),
+                color = Ink.copy(alpha = 0.35f + value * 0.65f),
                 topLeft = Offset(x, (size.height - h) / 2f),
                 size = Size(barWidth, h),
                 cornerRadius = CornerRadius(barWidth, barWidth),
