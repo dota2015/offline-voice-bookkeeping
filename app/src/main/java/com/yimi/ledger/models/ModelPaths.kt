@@ -17,12 +17,16 @@ object ModelPaths {
             "qwen2.5-1.5b-instruct-q4_k_m.gguf",
             "qwen2.5-3b-instruct-q4_k_m.gguf",
         )
-        preferred.map { File(dir, it) }.firstOrNull { it.exists() && it.length() > 0 }?.let { return it }
+        preferred.map { File(dir, it) }.firstOrNull { file ->
+            file.exists() && file.length() > 0L &&
+                (file.name != "MiniCPM5-2B-Q4_K_M.gguf" || file.length() == 1_561_318_368L)
+        }?.let { return it }
         return dir.listFiles()?.firstOrNull { it.extension.equals("gguf", true) && it.length() > 0 }
     }
 
     fun asrReady(context: Context): Boolean =
-        asrModel(context).exists() && asrTokens(context).exists()
+        asrModel(context).let { it.exists() && it.length() == 239_233_841L } &&
+            asrTokens(context).let { it.exists() && it.length() == 315_894L }
 
     fun importFromExternalIfNeeded(context: Context) {
         val ext = context.getExternalFilesDir(null) ?: return

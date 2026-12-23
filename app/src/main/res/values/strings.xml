@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">一米记账</string>
-    <string name="widget_label">一米记账</string>
-    <string name="tile_label">语音记账</string>
+    <string name="app_name">霞姐记账</string>
+    <string name="widget_label">霞姐记账</string>
+    <string name="tile_label">霞姐记账</string>
     <string name="widget_voice">语音记一笔</string>
 </resources>

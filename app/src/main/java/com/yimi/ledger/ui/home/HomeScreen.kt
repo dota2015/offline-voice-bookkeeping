@@ -584,7 +584,7 @@ private fun DayGroupCard(
             Text(dayLabel(group.date), color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Text(
                 "支出 ${moneyYuan(group.expense)}",
-                color = InkTertiary,
+                color = InkSecondary,
                 fontSize = 12.sp,
                 style = TabularFigures,
             )
@@ -625,7 +625,7 @@ private fun TransactionRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(item.note.ifBlank { item.category }, fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 15.sp)
-            Text(item.category, color = InkTertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+            Text(item.category, color = InkSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
         }
         Text(
             (if (item.type == "income") "+" else "-") + moneyYuan(item.amount),

@@ -27,7 +27,7 @@ class BackupWorker(
             val json = FullBackup.export(app)
             app.container.webDav.backup(
                 settings.webDav,
-                "yimi-ledger-backup.json",
+                "xiajie_bookkeeping_backup.json",
                 json.toByteArray(Charsets.UTF_8),
                 "application/json",
             )
@@ -38,7 +38,7 @@ class BackupWorker(
             )
             app.container.webDav.backup(
                 settings.webDav,
-                "yimi-ledger-backup.csv",
+                "xiajie_bookkeeping_backup.csv",
                 csv.toByteArray(Charsets.UTF_8),
                 "text/csv",
             )

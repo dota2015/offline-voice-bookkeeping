@@ -111,7 +111,9 @@ class ModelManager(
         return ModelCatalog.ALL.map { spec ->
             val dir = File(context.filesDir, spec.relativeDir)
             val installed = spec.files.all { file ->
-                File(dir, file.fileName).let { f -> f.exists() && f.length() > 0L }
+                File(dir, file.fileName).let { f ->
+                    f.exists() && f.length() > 0L && (file.expectedSize <= 0L || f.length() == file.expectedSize)
+                }
             }
             val isBundledSpec = spec.id == ModelCatalog.ASR.id || spec.id == ModelCatalog.LLM_MINICPM.id
             val bundledReady = bundled && isBundledSpec && installed

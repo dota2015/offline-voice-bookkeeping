@@ -48,7 +48,7 @@ import com.yimi.ledger.ui.stats.StatsScreen
 import com.yimi.ledger.ui.stats.StatsViewModel
 import com.yimi.ledger.ui.theme.Bg
 import com.yimi.ledger.ui.theme.Ink
-import com.yimi.ledger.ui.theme.InkTertiary
+import com.yimi.ledger.ui.theme.InkSecondary
 import com.yimi.ledger.ui.theme.SurfaceWhite
 import com.yimi.ledger.ui.theme.YimiTheme
 import com.yimi.ledger.ui.voice.VoiceSessionViewModel
@@ -87,8 +87,8 @@ class MainActivity : ComponentActivity() {
                     selectedIconColor = Ink,
                     selectedTextColor = Ink,
                     indicatorColor = Color.Transparent,
-                    unselectedIconColor = InkTertiary,
-                    unselectedTextColor = InkTertiary,
+                    unselectedIconColor = InkSecondary,
+                    unselectedTextColor = InkSecondary,
                 )
                 Scaffold(
                     containerColor = Bg,

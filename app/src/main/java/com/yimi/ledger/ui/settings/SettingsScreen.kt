@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.yimi.ledger.LedgerApp
 import com.yimi.ledger.backup.BackupCodec
+import com.yimi.ledger.backup.FullBackup
 import com.yimi.ledger.backup.BackupScheduler
 import com.yimi.ledger.backup.CsvExporter
 import com.yimi.ledger.backup.CsvTransaction
@@ -170,7 +171,7 @@ fun SettingsScreen(
                 title = "导出完整 JSON 备份",
                 subtitle = "账本、账户、分类、预算、周期规则与全部交易",
                 showChevron = true,
-                onClick = { createJson.launch("yimi-ledger-full.json") },
+                onClick = { createJson.launch("xiajie_bookkeeping_full.json") },
             )
             HairlineDivider()
             SettingsRow(
@@ -183,7 +184,7 @@ fun SettingsScreen(
                 title = "导出 CSV 表格",
                 subtitle = "UTF-8 BOM，Excel 可直接打开",
                 showChevron = true,
-                onClick = { createCsv.launch("yimi-ledger.csv") },
+                onClick = { createCsv.launch("xiajie_bookkeeping.csv") },
             )
             HairlineDivider()
             SettingsRow(
@@ -193,7 +194,7 @@ fun SettingsScreen(
                     scope.launch {
                         val csv = withContext(Dispatchers.IO) { exportCsv(app) }
                         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-                        val file = File(dir, "yimi-ledger.csv")
+                        val file = File(dir, "xiajie_bookkeeping.csv")
                         file.writeText(csv, Charsets.UTF_8)
                         val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
                         val share = Intent(Intent.ACTION_SEND).apply {
@@ -277,7 +278,7 @@ fun SettingsScreen(
                             message = runCatching {
                                 withContext(Dispatchers.IO) {
                                     val rows = app.container.repository.getAll()
-                                    app.container.webDav.backup(config, "yimi-ledger-backup.json", BackupCodec.toJson(rows).toByteArray(), "application/json")
+                                    app.container.webDav.backup(config, "xiajie_bookkeeping_backup.json", FullBackup.export(app).toByteArray(Charsets.UTF_8), "application/json")
                                 }
                                 "备份完成"
                             }.getOrElse { it.message ?: "备份失败" }
@@ -290,7 +291,8 @@ fun SettingsScreen(
                             app.container.settings.updateWebDav(config)
                             message = runCatching {
                                 withContext(Dispatchers.IO) {
-                                    val bytes = app.container.webDav.restore(config, "yimi-ledger-backup.json")
+                                    val bytes = runCatching { app.container.webDav.restore(config, "xiajie_bookkeeping_backup.json") }
+                                        .getOrElse { app.container.webDav.restore(config, "yimi-ledger-backup.json") }
                                     val text = bytes.toString(Charsets.UTF_8)
                                     runCatching { com.yimi.ledger.backup.FullBackup.restore(app, text) }
                                         .getOrElse {
@@ -352,12 +354,12 @@ private fun SettingsRow(
         Column(Modifier.weight(1f).padding(end = 8.dp)) {
             Text(title, color = Ink, fontWeight = FontWeight.Medium, fontSize = 14.sp)
             if (!subtitle.isNullOrBlank()) {
-                Text(subtitle, color = InkTertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                Text(subtitle, color = InkSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
             }
         }
         trailing?.invoke()
         if (showChevron) {
-            Text("›", color = InkTertiary, fontSize = 20.sp, modifier = Modifier.padding(start = 6.dp))
+            Text("›", color = InkSecondary, fontSize = 20.sp, modifier = Modifier.padding(start = 6.dp))
         }
     }
 }

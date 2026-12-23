@@ -56,7 +56,7 @@ private fun WidgetContent(dayExpense: Double, monthExpense: Double) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("一米记账", style = TextStyle(fontWeight = FontWeight.Bold, fontSize = 16.sp))
+        Text("霞姐记账", style = TextStyle(fontWeight = FontWeight.Bold, fontSize = 16.sp))
         Spacer(GlanceModifier.height(6.dp))
         Text("今日支出 ${money(dayExpense)}", style = TextStyle(fontSize = 13.sp))
         Text("本月支出 ${money(monthExpense)}", style = TextStyle(fontSize = 13.sp))

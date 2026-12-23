@@ -43,14 +43,14 @@ class LedgerApp : Application() {
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_PAYMENT,
-                    "支付确认",
+                    "霞姐记账 · 支付确认",
                     NotificationManager.IMPORTANCE_HIGH,
                 ),
             )
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_BACKUP,
-                    "备份",
+                    "霞姐记账 · 备份",
                     NotificationManager.IMPORTANCE_LOW,
                 ),
             )

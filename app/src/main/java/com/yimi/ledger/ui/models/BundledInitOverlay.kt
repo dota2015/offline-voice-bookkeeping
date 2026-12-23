@@ -30,7 +30,7 @@ fun BundledInitOverlay(state: BundledInitState) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("一米记账", fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Ink)
+        Text("霞姐记账", fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Ink)
         Text(
             state.message.ifBlank { "正在初始化离线模型..." },
             modifier = Modifier.padding(top = 16.dp, bottom = 16.dp),

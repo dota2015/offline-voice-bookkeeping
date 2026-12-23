@@ -202,7 +202,7 @@ fun StatsScreen(viewModel: StatsViewModel) {
                                 )
                                 Text(
                                     "  ${(pct * 100).toInt()}%",
-                                    color = InkTertiary,
+                                    color = InkSecondary,
                                     fontSize = 12.sp,
                                     style = TabularFigures,
                                 )

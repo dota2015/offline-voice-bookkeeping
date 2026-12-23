@@ -1,4 +1,4 @@
-# 一米记账 · 纯端侧 AI 语音记账
+# 霞姐记账 · 纯端侧 AI 语音记账
 
 完全离线的 Android 本地语音记账应用。语音识别、语义解析、账本存储全部在手机上完成，不依赖云端大模型。默认构建是几十 MB 的瘦身 APK，不含约 1.8GB 权重；首次使用时在 App 内从魔搭社区（ModelScope）下载 SenseVoice-Small INT8 与 MiniCPM5-2B Q4_K_M，支持断点续传。下载完成后记账 100% 离线。网络仅用于模型下载、可选的自定义模型替换，以及用户自行配置的 WebDAV 备份。
 
@@ -66,6 +66,8 @@ app/src/main/assets/bookkeeping.gbnf
 ```
 
 Debug APK 输出：`app/build/outputs/apk/debug/app-debug.apk`
+
+Debug 包使用仓库内固定开发签名 `app/signing/xiajie-dev.jks`（alias `xiajie`）。这是方便真机覆盖升级的开发证书，不是应用商店发布证书。只要签名不变，后续 `v1.0.2`、`v1.0.3` 都可以直接覆盖安装，已下载到 `files/models/` 的 SenseVoice 与 MiniCPM5-2B 会保留，无需重新下载。
 
 也可直接从 [GitHub Releases](https://github.com/dota2015/offline-voice-bookkeeping/releases) 下载已编译的瘦身 APK（约 60 MB，不含模型权重）。安装后在 App 内从魔搭社区下载 SenseVoice 与 MiniCPM5-2B。
 
@@ -193,7 +195,7 @@ adb shell run-as com.yimi.ledger mkdir -p files/models/asr files/models/llm
 1. 首页按住中央「按住说话」，松开后识别并弹出确认单。
 2. 也可在底部输入：`昨天打车25，今天买咖啡18`，点「解析」。
 3. 确认单支持改金额、收支、分类、日期、备注，可一次保存多笔。
-4. 桌面添加「一米记账」小组件，或在快捷设置中打开「语音记账」磁贴，进入轻量 `QuickVoiceActivity`。
+4. 桌面添加「霞姐记账」小组件，或在快捷设置中打开「霞姐记账」磁贴，进入轻量 `QuickVoiceActivity`。
 5. 统计页查看分类环形图、收支趋势和排行。
 6. 设置中导出 UTF-8 BOM CSV（Excel 友好），或配置坚果云 WebDAV：`https://dav.jianguoyun.com/dav/`。
 7. 支付通知监听默认关闭；开启后需授予系统「通知使用权」，仅弹出确认，不会自动入账。

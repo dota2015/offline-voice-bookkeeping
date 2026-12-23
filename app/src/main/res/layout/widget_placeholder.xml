@@ -10,7 +10,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="一米记账"
+        android:text="霞姐记账"
         android:textColor="#3D2B1F"
         android:textSize="16sp"
         android:textStyle="bold" />
