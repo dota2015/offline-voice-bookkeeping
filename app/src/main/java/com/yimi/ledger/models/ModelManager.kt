@@ -64,6 +64,18 @@ class ModelManager(private val context: Context) {
 
     fun bundledPresent(): Boolean = installer.bundledPresent()
 
+    fun finishInitWithoutExtraction() {
+        val present = installer.bundledPresent()
+        _initState.value = BundledInitState(
+            running = false,
+            done = true,
+            progress = 1f,
+            message = if (present) "已内置就绪" else "",
+            bundledPresent = present,
+        )
+        refresh()
+    }
+
     fun refresh() {
         ModelPaths.importFromExternalIfNeeded(context)
         _states.value = snapshot()

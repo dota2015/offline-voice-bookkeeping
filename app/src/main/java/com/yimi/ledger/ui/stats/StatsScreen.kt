@@ -59,23 +59,23 @@ fun StatsScreen(viewModel: StatsViewModel) {
         CardBlock("分类占比") {
             DonutChart(
                 values = state.categories.map { it.total.toFloat() },
-                modifier = Modifier.fillMaxWidth().height(200.dp),
+                modifier = Modifier.fillMaxWidth().height(112.dp),
             )
             Text("本月支出 ${money(state.expenseTotal)}", color = InkSoft, modifier = Modifier.align(Alignment.CenterHorizontally))
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         CardBlock("收支趋势") {
             TrendChart(
                 expense = state.daily.map { it.expense.toFloat() },
                 income = state.daily.map { it.income.toFloat() },
-                modifier = Modifier.fillMaxWidth().height(180.dp),
+                modifier = Modifier.fillMaxWidth().height(100.dp),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("支出", color = ExpenseRed, fontSize = 12.sp)
                 Text("收入", color = IncomeGreen, fontSize = 12.sp)
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         CardBlock("分类排行") {
             if (state.categories.isEmpty()) {
                 Text("本月暂无支出", color = InkSoft)
@@ -100,14 +100,14 @@ fun StatsScreen(viewModel: StatsViewModel) {
                 }
             }
         }
-        Spacer(Modifier.height(80.dp))
+        Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
 private fun CardBlock(title: String, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxWidth().background(CreamCard, RoundedCornerShape(20.dp)).padding(16.dp),
+        Modifier.fillMaxWidth().background(CreamCard, RoundedCornerShape(20.dp)).padding(12.dp),
     ) {
         Text(title, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
         content()

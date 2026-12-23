@@ -19,11 +19,18 @@ class LedgerApp : Application() {
         container = AppContainer(this)
         ModelPaths.importFromExternalIfNeeded(this)
         container.modelManager.refresh()
-        container.appScope.launch {
-            runCatching { container.modelManager.ensureBundledExtracted() }
+        if (isRobolectricRuntime()) {
+            // Unit-test / screenshot runs must not unpack the 1.8GB bundled weights.
+            container.modelManager.finishInitWithoutExtraction()
+        } else {
+            container.appScope.launch {
+                runCatching { container.modelManager.ensureBundledExtracted() }
+            }
         }
         createChannels()
-        BackupScheduler.ensurePeriodic(this)
+        if (!isRobolectricRuntime()) {
+            BackupScheduler.ensurePeriodic(this)
+        }
     }
 
     private fun createChannels() {
@@ -51,5 +58,12 @@ class LedgerApp : Application() {
         const val CHANNEL_BACKUP = "backup"
         lateinit var instance: LedgerApp
             private set
+
+        fun isRobolectricRuntime(): Boolean {
+            val fingerprint = Build.FINGERPRINT.orEmpty()
+            val model = Build.MODEL.orEmpty()
+            return fingerprint.contains("robolectric", ignoreCase = true) ||
+                model.contains("robolectric", ignoreCase = true)
+        }
     }
 }

@@ -44,12 +44,12 @@ fun ConfirmSheet(
         modifier = Modifier
             .fillMaxWidth()
             .background(CreamCard, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-            .padding(20.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
             .verticalScroll(rememberScrollState()),
     ) {
         Text("确认记账", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         if (rawText.isNotBlank()) {
-            Text("识别原文：$rawText", color = InkSoft, modifier = Modifier.padding(top = 6.dp, bottom = 12.dp))
+            Text("识别原文：$rawText", color = InkSoft, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
         }
         drafts.forEachIndexed { index, item ->
             DraftEditor(
@@ -58,7 +58,7 @@ fun ConfirmSheet(
                     onChange(drafts.toMutableList().also { it[index] = updated })
                 },
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("取消") }
@@ -90,7 +90,7 @@ private fun DraftEditor(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background, RoundedCornerShape(16.dp))
-            .padding(12.dp),
+            .padding(10.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
@@ -108,16 +108,26 @@ private fun DraftEditor(
                 label = { Text("收入") },
             )
         }
-        OutlinedTextField(
-            value = if (item.amount == 0.0) "" else item.amount.toString(),
-            onValueChange = { text ->
-                onChange(item.copy(amount = text.toDoubleOrNull() ?: 0.0))
-            },
-            label = { Text("金额") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+            OutlinedTextField(
+                value = if (item.amount == 0.0) "" else item.amount.toString(),
+                onValueChange = { text ->
+                    onChange(item.copy(amount = text.toDoubleOrNull() ?: 0.0))
+                },
+                label = { Text("金额") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = item.date,
+                onValueChange = { onChange(item.copy(date = it)) },
+                label = { Text("日期") },
+                modifier = Modifier.weight(1.2f),
+                singleLine = true,
+            )
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
             Categories.of(item.type).forEach { cat ->
                 FilterChip(
                     selected = item.category == cat,
@@ -127,21 +137,11 @@ private fun DraftEditor(
             }
         }
         OutlinedTextField(
-            value = item.date,
-            onValueChange = { onChange(item.copy(date = it)) },
-            label = { Text("日期 YYYY-MM-DD") },
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-            TextButton(onClick = { onChange(item.copy(date = java.time.LocalDate.now().toString())) }) { Text("今天") }
-            TextButton(onClick = { onChange(item.copy(date = java.time.LocalDate.now().minusDays(1).toString())) }) { Text("昨天") }
-            TextButton(onClick = { onChange(item.copy(date = java.time.LocalDate.now().minusDays(2).toString())) }) { Text("前天") }
-        }
-        OutlinedTextField(
             value = item.note,
             onValueChange = { onChange(item.copy(note = it)) },
             label = { Text("备注") },
             modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
         )
     }
 }

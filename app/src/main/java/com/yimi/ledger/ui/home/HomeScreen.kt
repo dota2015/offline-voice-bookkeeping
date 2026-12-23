@@ -96,11 +96,17 @@ fun HomeScreen(
                 singleLine = true,
             )
             voice.asrHint?.let {
-                Text(it, color = InkSoft, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                Text(
+                    it,
+                    color = InkSoft,
+                    fontSize = 12.sp,
+                    maxLines = 2,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
             }
             LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(bottom = 160.dp, top = 8.dp),
+                modifier = Modifier.weight(1f).padding(bottom = 196.dp),
+                contentPadding = PaddingValues(bottom = 12.dp, top = 8.dp),
             ) {
                 home.groups.forEach { group ->
                     stickyHeader {
@@ -128,7 +134,11 @@ fun HomeScreen(
         }
 
         Column(
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(bottom = 12.dp, top = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (voice.phase != VoicePhase.IDLE && voice.phase != VoicePhase.CONFIRM) {
@@ -172,7 +182,7 @@ fun HomeScreen(
                     value = typed,
                     onValueChange = { typed = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("也可输入：昨天打车25，今天买咖啡18") },
+                    placeholder = { Text("也可输入：打车25") },
                     singleLine = true,
                 )
                 TextButton(onClick = {

@@ -50,6 +50,9 @@ class VoiceSessionViewModel(
             }
         }
         refreshAsrHint()
+        viewModelScope.launch {
+            container.modelManager.states.collect { refreshAsrHint() }
+        }
     }
 
     fun refreshAsrHint() {

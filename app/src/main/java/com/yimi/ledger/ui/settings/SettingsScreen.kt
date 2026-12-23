@@ -55,6 +55,7 @@ fun SettingsScreen(onOpenModels: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as LedgerApp
     val settings by app.container.settings.settings.collectAsState(initial = com.yimi.ledger.data.AppSettings())
+    val modelStates by app.container.modelManager.states.collectAsState()
     val scope = rememberCoroutineScope()
     var url by remember(settings.webDav.url) { mutableStateOf(settings.webDav.url) }
     var user by remember(settings.webDav.username) { mutableStateOf(settings.webDav.username) }
@@ -70,18 +71,26 @@ fun SettingsScreen(onOpenModels: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text("设置", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(6.dp))
         Block {
             Text("模型", fontWeight = FontWeight.SemiBold)
-            Text("管理 SenseVoice 与 MiniCPM5-2B (Q4_K_M)", color = InkSoft, fontSize = 12.sp)
-            Button(onClick = onOpenModels, modifier = Modifier.padding(top = 8.dp)) { Text("打开模型管理") }
+            Text("SenseVoice 与 MiniCPM5-2B (Q4_K_M)", color = InkSoft, fontSize = 12.sp)
+            modelStates.forEach { state ->
+                Text(
+                    "${state.spec.displayName} · ${state.statusLabel.ifBlank { if (state.installed) "已安装" else "未安装" }}",
+                    color = InkSoft,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Button(onClick = onOpenModels, modifier = Modifier.padding(top = 6.dp)) { Text("打开模型管理") }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(6.dp))
         Block {
             Text("CSV 导出", fontWeight = FontWeight.SemiBold)
-            Text("UTF-8 BOM，Excel 可直接打开", color = InkSoft, fontSize = 12.sp)
+            Text("UTF-8 BOM，Excel 可直接打开", color = InkSoft, fontSize = 12.sp, maxLines = 1)
             Row(Modifier.padding(top = 8.dp)) {
                 Button(onClick = { createCsv.launch("yimi-ledger.csv") }) { Text("导出 CSV") }
                 OutlinedButton(
@@ -104,13 +113,13 @@ fun SettingsScreen(onOpenModels: () -> Unit) {
                 ) { Text("分享") }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(6.dp))
         Block {
             Text("WebDAV 备份 / 恢复", fontWeight = FontWeight.SemiBold)
-            Text("可选。默认提示坚果云地址，数据仍以本地 Room 为准。", color = InkSoft, fontSize = 12.sp)
-            OutlinedTextField(url, { url = it }, label = { Text("服务器 URL") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text("https://dav.jianguoyun.com/dav/") })
-            OutlinedTextField(user, { user = it }, label = { Text("用户名") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-            OutlinedTextField(pass, { pass = it }, label = { Text("应用密码") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            Text("可选，数据仍以本地 Room 为准。", color = InkSoft, fontSize = 12.sp, maxLines = 1)
+            OutlinedTextField(url, { url = it }, label = { Text("服务器 URL") }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), placeholder = { Text("https://dav.jianguoyun.com/dav/") }, singleLine = true)
+            OutlinedTextField(user, { user = it }, label = { Text("用户名") }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), singleLine = true)
+            OutlinedTextField(pass, { pass = it }, label = { Text("应用密码") }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), singleLine = true)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                 Text("定期自动备份", modifier = Modifier.weight(1f))
                 Switch(
@@ -156,10 +165,10 @@ fun SettingsScreen(onOpenModels: () -> Unit) {
                 ) { Text("恢复") }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(6.dp))
         Block {
             Text("支付通知监听（默认关闭）", fontWeight = FontWeight.SemiBold)
-            Text("可选功能。开启后读取微信/支付宝支付通知并弹出确认，不会自动入账。", color = InkSoft, fontSize = 12.sp)
+            Text("开启后读取微信/支付宝支付通知并弹出确认，不会自动入账。", color = InkSoft, fontSize = 12.sp)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                 Text("启用通知解析", modifier = Modifier.weight(1f))
                 Switch(
@@ -185,7 +194,7 @@ fun SettingsScreen(onOpenModels: () -> Unit) {
 
 @Composable
 private fun Block(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(CreamCard, RoundedCornerShape(16.dp)).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().background(CreamCard, RoundedCornerShape(16.dp)).padding(10.dp)) {
         content()
     }
 }
