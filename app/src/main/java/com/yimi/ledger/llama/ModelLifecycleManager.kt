@@ -1,0 +1,75 @@
+package com.yimi.ledger.llama
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+fun interface TimeSource {
+    fun now(): Long
+}
+
+class ModelLifecycleManager(
+    private val engine: LlamaEngine,
+    private val scope: CoroutineScope,
+    private val idleTimeoutMs: Long = IDLE_TIMEOUT_MS,
+    private val timeSource: TimeSource = TimeSource { System.currentTimeMillis() },
+    private val delayFn: suspend (Long) -> Unit = { delay(it) },
+) {
+    private val mutex = Mutex()
+    private var idleJob: Job? = null
+    private var loadedAt: Long = 0L
+    var lastReleasedAt: Long = 0L
+        private set
+
+    val isLoaded: Boolean get() = engine.isLoaded()
+
+    suspend fun preload(modelPath: String) {
+        mutex.withLock {
+            cancelIdleLocked()
+            if (!engine.isLoaded()) {
+                engine.load(modelPath)
+                loadedAt = timeSource.now()
+            }
+        }
+    }
+
+    suspend fun generate(prompt: String, grammar: String, maxTokens: Int = 256): String {
+        mutex.withLock { cancelIdleLocked() }
+        return engine.generate(prompt, grammar, maxTokens)
+    }
+
+    fun scheduleIdleUnload() {
+        idleJob?.cancel()
+        idleJob = scope.launch {
+            delayFn(idleTimeoutMs)
+            releaseNow()
+        }
+    }
+
+    suspend fun releaseNow() {
+        mutex.withLock {
+            cancelIdleLocked()
+            if (engine.isLoaded()) {
+                engine.release()
+                lastReleasedAt = timeSource.now()
+            }
+        }
+    }
+
+    fun cancelIdle() {
+        idleJob?.cancel()
+        idleJob = null
+    }
+
+    private fun cancelIdleLocked() {
+        idleJob?.cancel()
+        idleJob = null
+    }
+
+    companion object {
+        const val IDLE_TIMEOUT_MS = 30_000L
+    }
+}

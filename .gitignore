@@ -1,0 +1,26 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/app/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+bin/
+gen/
+out/
+.kotlin/
+app/src/main/cpp/llama.cpp/
+*.gguf
+*.onnx
+models/
+# Keep the vendored AAR; ignore accidental extras
+app/libs/*.aar
+!app/libs/sherpa-onnx-1.12.15.aar

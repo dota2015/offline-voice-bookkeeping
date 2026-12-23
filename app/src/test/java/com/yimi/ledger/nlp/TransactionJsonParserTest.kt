@@ -1,0 +1,83 @@
+package com.yimi.ledger.nlp
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class TransactionJsonParserTest {
+    private val parser = TransactionJsonParser()
+    private val today = LocalDate.of(2026, 12, 23)
+
+    @Test
+    fun parseMultiItemArray() {
+        val raw = """
+            [
+              {"amount":25,"type":"expense","category":"交通","date":"2026-12-22","note":"打车"},
+              {"amount":18.5,"type":"expense","category":"餐饮","date":"2026-12-23","note":"咖啡"}
+            ]
+        """.trimIndent()
+        val items = parser.parse(raw, today)
+        assertEquals(2, items.size)
+        assertEquals(25.0, items[0].amount, 0.0001)
+        assertEquals("交通", items[0].category)
+        assertEquals(18.5, items[1].amount, 0.0001)
+        assertEquals("咖啡", items[1].note)
+    }
+
+    @Test
+    fun parseSingleObject() {
+        val items = parser.parse(
+            """{"amount":8000,"type":"income","category":"工资","date":"2026-12-23","note":"工资"}""",
+            today,
+        )
+        assertEquals(1, items.size)
+        assertEquals("income", items[0].type)
+        assertEquals("工资", items[0].category)
+    }
+
+    @Test
+    fun recoverFromMarkdownFenceAndTrailingText() {
+        val raw = """
+            好的，结果如下：
+            ```json
+            [{"amount":6,"type":"expense","category":"交通","date":"2026-12-21","note":"地铁"}]
+            ```
+            解析完成
+        """.trimIndent()
+        val items = parser.parse(raw, today)
+        assertEquals(1, items.size)
+        assertEquals(6.0, items[0].amount, 0.0001)
+    }
+
+    @Test
+    fun recoverMalformedTruncatedArray() {
+        val raw = """[{"amount":25,"type":"expense","category":"交通","date":"2026-12-22","note":"打车"},{"amount":18"""
+        val items = parser.parse(raw, today)
+        assertEquals(1, items.size)
+        assertEquals("打车", items[0].note)
+    }
+
+    @Test
+    fun unknownCategoryNormalizedToOther() {
+        val items = parser.parse(
+            """[{"amount":9,"type":"expense","category":"宠物","date":"2026-12-23","note":"猫粮"}]""",
+            today,
+        )
+        assertEquals("其他", items[0].category)
+    }
+
+    @Test
+    fun relativeDateInJson() {
+        val items = parser.parse(
+            """[{"amount":9,"type":"expense","category":"餐饮","date":"昨天","note":"早餐"}]""",
+            today,
+        )
+        assertEquals("2026-12-22", items[0].date)
+    }
+
+    @Test
+    fun emptyOnGarbage() {
+        assertTrue(parser.parse("完全不是 JSON", today).isEmpty())
+    }
+}
