@@ -122,7 +122,7 @@ jobs:
             dist/*.apk
             dist/*.sha256
           body: |
-            ## 一米记账 ${{ steps.meta.outputs.label }}
+            ## 霞姐记账 ${{ steps.meta.outputs.label }}
 
             这是可直接安装的 **Debug 瘦身 APK**，体积大约 60 MB，不含约 1.8GB 端侧模型权重。
 

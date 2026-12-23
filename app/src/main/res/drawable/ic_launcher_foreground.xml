@@ -4,13 +4,27 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Soft emerald voice/ledger accent, kept inside the adaptive safe zone. -->
     <path
-        android:fillColor="#C46B3A"
-        android:pathData="M54,22c-8.8,0 -16,7.2 -16,16v16c0,8.8 7.2,16 16,16s16,-7.2 16,-16V38c0,-8.8 -7.2,-16 -16,-16z" />
+        android:fillColor="#00000000"
+        android:pathData="M34,54c0,-11 9,-20 20,-20"
+        android:strokeColor="#10B981"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.4" />
     <path
-        android:fillColor="#F6EFE6"
-        android:pathData="M50,40h8v18h-8z" />
+        android:fillColor="#00000000"
+        android:pathData="M74,54c0,11 -9,20 -20,20"
+        android:strokeColor="#10B981"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.4" />
     <path
-        android:fillColor="#3D2B1F"
-        android:pathData="M34,70c4.5,8 12.2,13 20,13s15.5,-5 20,-13h-6.2c-3.4,5.1 -8.3,8 -13.8,8s-10.4,-2.9 -13.8,-8H34z" />
+        android:fillColor="#10B981"
+        android:pathData="M54,30.5m-2.2,0a2.2,2.2 0,1 1,4.4 0a2.2,2.2 0,1 1,-4.4 0" />
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M54,77.5m-2.2,0a2.2,2.2 0,1 1,4.4 0a2.2,2.2 0,1 1,-4.4 0" />
+    <!-- Minimal white yen mark. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M40.5,36.5h6.2L54,48.2l7.3,-11.7h6.2L58.2,52.8H66v4.4h-8.6v3.6H66V65.2h-8.6V74h-6.8v-8.8H42v-4.4h8.6v-3.6H42v-4.4h7.8z" />
 </vector>
