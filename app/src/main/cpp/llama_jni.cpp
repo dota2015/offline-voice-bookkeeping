@@ -3,6 +3,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstring>
 #include <mutex>
@@ -17,8 +18,20 @@
 
 namespace {
 
-std::mutex g_mutex;
+std::timed_mutex g_mutex;
+std::mutex g_log_mutex;
 std::string g_last_error;
+std::string g_last_stats;
+std::string g_stage_log;
+std::atomic<bool> g_cancel{false};
+constexpr int kPrefillChunk = 64;
+constexpr int kInferDeadlineSec = 45;
+
+#if defined(__aarch64__)
+static const char * kBuildMarker = "xiajie-native opt=O3 cmake=Release arm64=armv8.2-a+dotprod+fp16";
+#else
+static const char * kBuildMarker = "xiajie-native opt=O3 cmake=Release";
+#endif
 
 struct LlamaHandle {
     llama_model * model = nullptr;
@@ -27,9 +40,35 @@ struct LlamaHandle {
     llama_batch_ext * batch = nullptr;
 };
 
+static void note_stage(const std::string & stage) {
+    LOGI("%s", stage.c_str());
+    std::lock_guard<std::mutex> lock(g_log_mutex);
+    g_stage_log += stage;
+    g_stage_log += "\n";
+    if (g_stage_log.size() > 8000) {
+        g_stage_log.erase(0, g_stage_log.size() - 4000);
+    }
+}
+
 static void set_error(const std::string & message) {
-    g_last_error = message;
+    {
+        std::lock_guard<std::mutex> lock(g_log_mutex);
+        g_last_error = message;
+    }
+    note_stage(std::string("error=") + message);
     LOGE("%s", message.c_str());
+}
+
+static bool cancelled_or_late(const std::chrono::steady_clock::time_point & deadline) {
+    if (g_cancel.load()) {
+        set_error("推理已取消");
+        return true;
+    }
+    if (std::chrono::steady_clock::now() > deadline) {
+        set_error("推理超时");
+        return true;
+    }
+    return false;
 }
 
 static std::string jstring_to_utf8(JNIEnv * env, jstring value) {
@@ -129,11 +168,11 @@ static void free_handle(LlamaHandle * handle) {
 }
 
 static int recommended_threads(int requested) {
-    if (requested > 0) return requested;
+    // 8-core phones are faster with 4 big-core threads than with every little core.
+    if (requested > 0) return std::min(requested, 4);
     long cpu = sysconf(_SC_NPROCESSORS_ONLN);
     if (cpu < 2) return 2;
-    if (cpu > 6) return 6;
-    return static_cast<int>(cpu);
+    return 4;
 }
 
 static bool decode_tokens(
@@ -141,10 +180,13 @@ static bool decode_tokens(
         const llama_token * tokens,
         int n_tokens,
         int pos_0,
-        int n_batch) {
+        int n_batch,
+        const std::chrono::steady_clock::time_point & deadline) {
     int offset = 0;
+    const int chunk_limit = std::max(1, std::min(n_batch, kPrefillChunk));
     while (offset < n_tokens) {
-        const int chunk = std::min(n_batch, n_tokens - offset);
+        if (cancelled_or_late(deadline)) return false;
+        const int chunk = std::min(chunk_limit, n_tokens - offset);
         llama_batch_ext_clear(handle->batch);
         for (int i = 0; i < chunk; ++i) {
             const int32_t idx = llama_batch_ext_add_token(handle->batch, 0, tokens[offset + i]);
@@ -165,6 +207,7 @@ static bool decode_tokens(
             return false;
         }
         offset += chunk;
+        note_stage("prefill_chunk_done offset=" + std::to_string(offset) + "/" + std::to_string(n_tokens));
     }
     return true;
 }
@@ -191,15 +234,38 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeIsAvailable(JNIEnv *, jobject) {
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_yimi_ledger_llama_LlamaBridge_nativeLastError(JNIEnv * env, jobject) {
-    std::lock_guard<std::mutex> lock(g_mutex);
+    std::lock_guard<std::mutex> lock(g_log_mutex);
     return utf8_to_jstring(env, g_last_error);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_yimi_ledger_llama_LlamaBridge_nativeRequestCancel(JNIEnv *, jobject) {
+    g_cancel.store(true);
+    note_stage("cancel_requested");
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_yimi_ledger_llama_LlamaBridge_nativeDrainStages(JNIEnv * env, jobject) {
+    std::lock_guard<std::mutex> lock(g_log_mutex);
+    std::string out = g_stage_log;
+    g_stage_log.clear();
+    return utf8_to_jstring(env, out);
 }
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_yimi_ledger_llama_LlamaBridge_nativeLoadModel(
         JNIEnv * env, jobject, jstring model_path, jint n_ctx, jint n_threads) {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    g_last_error.clear();
+    std::unique_lock<std::timed_mutex> lock(g_mutex, std::defer_lock);
+    if (!lock.try_lock_for(std::chrono::seconds(8))) {
+        set_error("模型加载等待超时，上一次推理仍占用引擎");
+        return 0;
+    }
+    g_cancel.store(false);
+    {
+        std::lock_guard<std::mutex> log_lock(g_log_mutex);
+        g_last_error.clear();
+    }
+    note_stage("lock_acquired load");
     const std::string path = jstring_to_utf8(env, model_path);
     llama_backend_init();
 
@@ -213,9 +279,9 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeLoadModel(
     }
 
     llama_context_params ctx_params = llama_context_default_params();
-    ctx_params.n_ctx = n_ctx > 0 ? static_cast<uint32_t>(n_ctx) : 2048;
+    ctx_params.n_ctx = n_ctx > 0 ? static_cast<uint32_t>(n_ctx) : 1024;
     ctx_params.n_batch = std::min<uint32_t>(ctx_params.n_ctx, 512);
-    ctx_params.n_ubatch = ctx_params.n_batch;
+    ctx_params.n_ubatch = std::min<uint32_t>(ctx_params.n_batch, 256);
     const int threads = recommended_threads(n_threads);
     ctx_params.n_threads = threads;
     ctx_params.n_threads_batch = threads;
@@ -242,8 +308,16 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeLoadModel(
     llama_model_meta_val_str(model, "general.architecture", arch, sizeof(arch));
     llama_model_meta_val_str(model, "general.name", name, sizeof(name));
     llama_model_meta_val_str(model, "tokenizer.ggml.pre", tokenizer_pre, sizeof(tokenizer_pre));
-    LOGI("model loaded, arch=%s name=%s pre=%s n_ctx=%u threads=%d",
-         arch, name, tokenizer_pre, ctx_params.n_ctx, threads);
+    LOGI("model loaded, arch=%s name=%s pre=%s n_ctx=%u threads=%d %s",
+         arch, name, tokenizer_pre, ctx_params.n_ctx, threads, kBuildMarker);
+    {
+        std::lock_guard<std::mutex> log_lock(g_log_mutex);
+        g_last_stats = std::string("n_ctx=") + std::to_string(ctx_params.n_ctx) +
+                       " n_batch=" + std::to_string(ctx_params.n_batch) +
+                       " n_threads=" + std::to_string(threads) +
+                       " " + kBuildMarker;
+    }
+    note_stage("model_loaded");
     if (std::strcmp(arch, "llama") != 0) {
         LOGI("unexpected GGUF architecture '%s'; MiniCPM5-2B should report llama", arch);
     }
@@ -253,8 +327,19 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeLoadModel(
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_yimi_ledger_llama_LlamaBridge_nativeGenerate(
         JNIEnv * env, jobject, jlong handle_ptr, jstring prompt, jstring grammar, jint max_tokens) {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    g_last_error.clear();
+    std::unique_lock<std::timed_mutex> lock(g_mutex, std::defer_lock);
+    note_stage("generate_wait_lock");
+    if (!lock.try_lock_for(std::chrono::seconds(8))) {
+        set_error("推理等待锁超时，上一次 JNI 调用仍占用引擎");
+        return utf8_to_jstring(env, "");
+    }
+    g_cancel.store(false);
+    {
+        std::lock_guard<std::mutex> log_lock(g_log_mutex);
+        g_last_error.clear();
+    }
+    note_stage("lock_acquired generate");
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(kInferDeadlineSec);
     auto * handle = reinterpret_cast<LlamaHandle *>(handle_ptr);
     if (!handle || !handle->ctx || !handle->model || !handle->batch) {
         set_error("模型尚未加载");
@@ -297,6 +382,7 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeGenerate(
         set_error("提示词分词失败");
         return utf8_to_jstring(env, "");
     }
+    note_stage("tokenize_done tokens=" + std::to_string(n_prompt));
 
     const int n_ctx = static_cast<int>(llama_n_ctx(handle->ctx));
     if (n_prompt >= n_ctx) {
@@ -304,20 +390,22 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeGenerate(
         return utf8_to_jstring(env, "");
     }
     const int n_batch = std::min(n_ctx, 512);
-    if (!decode_tokens(handle, tokens.data(), n_prompt, 0, n_batch)) {
+    const auto prefill_started = std::chrono::steady_clock::now();
+    if (!decode_tokens(handle, tokens.data(), n_prompt, 0, n_batch, deadline)) {
         return utf8_to_jstring(env, "");
     }
+    const auto prefill_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - prefill_started).count();
 
     std::string output;
-    const int limit = max_tokens > 0 ? max_tokens : 256;
+    const int limit = max_tokens > 0 ? max_tokens : 128;
     int n_pos = n_prompt;
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(90);
+    int decode_tokens_n = 0;
+    const auto decode_started = std::chrono::steady_clock::now();
     for (int i = 0; i < limit; ++i) {
-        if (std::chrono::steady_clock::now() > deadline) {
-            set_error("推理超时（超过 90 秒）");
-            break;
-        }
+        if (cancelled_or_late(deadline)) break;
         llama_token token = llama_sampler_sample(handle->sampler, handle->ctx, -1);
+        if (i == 0) note_stage("first_token");
         llama_sampler_accept(handle->sampler, token);
         if (llama_vocab_is_eog(vocab, token)) {
             break;
@@ -330,9 +418,10 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeGenerate(
             set_error("生成超过上下文长度");
             break;
         }
-        if (!decode_tokens(handle, &token, 1, n_pos, n_batch)) {
-            return utf8_to_jstring(env, output);
+        if (!decode_tokens(handle, &token, 1, n_pos, n_batch, deadline)) {
+            break;
         }
+        decode_tokens_n += 1;
         n_pos += 1;
         // JSON array is complete once a top-level closing bracket appears after '['.
         const auto start = output.find('[');
@@ -341,15 +430,48 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeGenerate(
             break;
         }
     }
+    const auto decode_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - decode_started).count();
+    {
+        std::lock_guard<std::mutex> log_lock(g_log_mutex);
+        g_last_stats = std::string(kBuildMarker) +
+                       " promptTokens=" + std::to_string(n_prompt) +
+                       " prefillMs=" + std::to_string(prefill_ms) +
+                       " decodeTokens=" + std::to_string(decode_tokens_n) +
+                       " decodeMs=" + std::to_string(decode_ms) +
+                       " totalInferMs=" + std::to_string(prefill_ms + decode_ms) +
+                       " n_ctx=" + std::to_string(n_ctx) +
+                       " maxTokens=" + std::to_string(limit);
+    }
+    note_stage("done");
+    LOGI("%s", g_last_stats.c_str());
     if (output.empty() && g_last_error.empty()) {
         set_error("模型没有生成有效内容");
     }
     return utf8_to_jstring(env, output);
 }
 
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_yimi_ledger_llama_LlamaBridge_nativeLastStats(JNIEnv * env, jobject) {
+    std::lock_guard<std::mutex> lock(g_log_mutex);
+    return utf8_to_jstring(env, g_last_stats);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_yimi_ledger_llama_LlamaBridge_nativeBuildInfo(JNIEnv * env, jobject) {
+    return utf8_to_jstring(env, kBuildMarker);
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_yimi_ledger_llama_LlamaBridge_nativeRelease(JNIEnv *, jobject, jlong handle_ptr) {
-    std::lock_guard<std::mutex> lock(g_mutex);
+    g_cancel.store(true);
+    std::unique_lock<std::timed_mutex> lock(g_mutex, std::defer_lock);
+    if (!lock.try_lock_for(std::chrono::seconds(8))) {
+        note_stage("release_wait_lock_timeout");
+        return;
+    }
     auto * handle = reinterpret_cast<LlamaHandle *>(handle_ptr);
     free_handle(handle);
+    g_cancel.store(false);
+    note_stage("released");
 }

@@ -141,11 +141,12 @@ jobs:
           body: |
             ## 霞姐记账 ${{ steps.meta.outputs.label }}
 
-            这是可直接安装的 **Debug 瘦身 APK**，已内置真实 llama.cpp 推理引擎，不含约 1.8GB 端侧模型权重。可从 v1.0.4 直接覆盖安装，已下载模型会保留。
+            这是可直接安装的 **Debug 瘦身 APK**，已内置真实 llama.cpp 推理引擎，不含约 1.8GB 端侧模型权重。可从 v1.0.5 直接覆盖安装，已下载模型会保留。
 
             ### 本版修复
-            - 自检不再永久停在「自检中…」：后台加载/推理，显示阶段和耗时，并在超时后给出失败原因。
-            - 新增「诊断日志」页，可复制或分享本机日志，日志不会上传。
+            - Debug 包的 llama.cpp/ggml 改为 -O3，并为 arm64 开启 dotprod/fp16。
+            - 精简记账提示词，降低 prefill 耗时。
+            - 自检不再因离开页面被取消；诊断日志补充推理 token 与耗时。
 
             ### 安装后怎么用
             1. 下载下方 `offline-voice-bookkeeping-${{ steps.meta.outputs.label }}-debug.apk` 并安装。

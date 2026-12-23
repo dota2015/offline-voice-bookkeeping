@@ -2,6 +2,7 @@ package com.yimi.ledger.llama
 
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -44,9 +45,9 @@ class LlamaBridge : LlamaEngine {
                 throw IllegalStateException(lastError)
             }
             if (handle != 0L) return@withLock
-            val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
+            val threads = 4
             val started = System.currentTimeMillis()
-            val ptr = nativeLoadModel(modelPath, 2048, threads)
+            val ptr = nativeLoadModel(modelPath, 1024, threads)
             lastLoadMs = System.currentTimeMillis() - started
             if (ptr == 0L) {
                 lastError = nativeLastError().ifBlank { "无法加载 GGUF 模型: $modelPath" }
@@ -65,7 +66,14 @@ class LlamaBridge : LlamaEngine {
                     throw IllegalStateException(lastError)
                 }
                 val started = System.currentTimeMillis()
-                val output = nativeGenerate(handle, prompt, grammar, maxTokens)
+                val cancelHook = coroutineContext[Job]?.invokeOnCompletion { cause ->
+                    if (cause != null && nativeReady) nativeRequestCancel()
+                }
+                val output = try {
+                    nativeGenerate(handle, prompt, grammar, maxTokens)
+                } finally {
+                    cancelHook?.dispose()
+                }
                 lastInferMs = System.currentTimeMillis() - started
                 lastRawOutput = output
                 val nativeError = nativeLastError()
@@ -107,12 +115,28 @@ class LlamaBridge : LlamaEngine {
             appendLine("loaded=${isLoaded()}")
             appendLine("lastLoadMs=$lastLoadMs")
             appendLine("lastInferMs=$lastInferMs")
+            appendLine("buildInfo=${buildInfo()}")
+            appendLine("lastStats=${lastStats().ifBlank { "none" }}")
             appendLine("lastError=${lastError.ifBlank { "none" }}")
         }.trimEnd()
     }
 
+    fun lastStats(): String = if (nativeReady) nativeLastStats() else ""
+
+    fun drainStages(): String = if (nativeReady) nativeDrainStages() else ""
+
+    fun requestCancel() {
+        if (nativeReady) nativeRequestCancel()
+    }
+
+    fun buildInfo(): String = if (nativeReady) nativeBuildInfo() else "native library not loaded"
+
     private external fun nativeIsAvailable(): Boolean
     private external fun nativeLastError(): String
+    private external fun nativeLastStats(): String
+    private external fun nativeBuildInfo(): String
+    private external fun nativeRequestCancel()
+    private external fun nativeDrainStages(): String
     private external fun nativeLoadModel(modelPath: String, nCtx: Int, nThreads: Int): Long
     private external fun nativeGenerate(handle: Long, prompt: String, grammar: String, maxTokens: Int): String
     private external fun nativeRelease(handle: Long)

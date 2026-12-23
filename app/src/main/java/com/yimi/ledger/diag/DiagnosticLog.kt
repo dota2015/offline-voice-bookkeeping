@@ -56,6 +56,7 @@ object DiagnosticLog {
         append("elapsedMs=$elapsedMs engine=${outcome.engine} reason=${outcome.fallbackReason ?: "ok"}")
         append("detail=${outcome.detail ?: ""}")
         append("loadMs=${outcome.loadMs ?: -1} inferMs=${outcome.inferMs ?: -1}")
+        append("inferStats=${outcome.detail ?: ""}")
         append("rawModelOutput=${outcome.rawModelOutput ?: ""}")
         append(
             "parsed=" + outcome.items.joinToString(" | ") {

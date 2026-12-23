@@ -15,6 +15,7 @@ import com.yimi.ledger.models.ModelPaths
 import com.yimi.ledger.nlp.DateReferenceBuilder
 import com.yimi.ledger.nlp.L2SemanticParser
 import com.yimi.ledger.nlp.ParsePipeline
+import com.yimi.ledger.nlp.SelfTestController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,6 +43,7 @@ class AppContainer(context: Context) {
         llama = llama,
         llmModelFile = { ModelPaths.llmModel(appContext) },
     )
+    val selfTest = SelfTestController(appScope, pipeline)
     val webDav = WebDavClient()
 
     fun newAudioCapture() = AudioCapture()

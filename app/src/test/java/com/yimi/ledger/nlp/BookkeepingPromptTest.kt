@@ -18,5 +18,7 @@ class BookkeepingPromptTest {
         assertTrue(prompt.endsWith("<|im_start|>assistant\n<think>\n\n</think>\n\n"))
         assertFalse(prompt.contains("<|im_start|>assistant\n<think>\n昨天"))
         assertTrue(prompt.contains("只输出 JSON"))
+        assertTrue(prompt.contains("今天=2026-12-23"))
+        assertTrue(prompt.length < 900)
     }
 }

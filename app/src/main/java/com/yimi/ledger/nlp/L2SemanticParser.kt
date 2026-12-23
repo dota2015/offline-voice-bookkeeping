@@ -37,7 +37,7 @@ class L2SemanticParser(
         val loadMs = System.currentTimeMillis() - loadStarted
         onStage("推理中")
         val inferStarted = System.currentTimeMillis()
-        val raw = lifecycle.generate(prompt, GbnfGrammar.BOOKKEEPING, maxTokens = 320)
+        val raw = lifecycle.generate(prompt, GbnfGrammar.BOOKKEEPING, maxTokens = 128)
         val inferMs = System.currentTimeMillis() - inferStarted
         onStage("解析结果")
         return L2ParseResult(

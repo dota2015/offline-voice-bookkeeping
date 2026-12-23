@@ -82,6 +82,7 @@ class ParsePipeline(
                 rawModelOutput = detailed.rawOutput,
                 loadMs = detailed.loadMs,
                 inferMs = detailed.inferMs,
+                detail = (llama as? LlamaBridge)?.lastStats(),
             )
         } else {
             ParseOutcome(
@@ -89,7 +90,10 @@ class ParsePipeline(
                 rawText = cleaned,
                 engine = "none",
                 fallbackReason = "llm-empty",
-                detail = (llama as? LlamaBridge)?.lastError,
+                detail = listOfNotNull(
+                    (llama as? LlamaBridge)?.lastError,
+                    (llama as? LlamaBridge)?.lastStats(),
+                ).joinToString(" | ").ifBlank { null },
                 rawModelOutput = detailed.rawOutput,
                 loadMs = detailed.loadMs,
                 inferMs = detailed.inferMs,
@@ -110,4 +114,10 @@ class ParsePipeline(
     }
 
     fun scheduleUnload() = lifecycle.scheduleIdleUnload()
+
+    fun drainNativeStages(): String = (llama as? LlamaBridge)?.drainStages().orEmpty()
+
+    fun cancelNative() {
+        (llama as? LlamaBridge)?.requestCancel()
+    }
 }

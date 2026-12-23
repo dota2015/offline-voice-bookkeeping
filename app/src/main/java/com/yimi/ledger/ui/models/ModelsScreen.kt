@@ -17,14 +17,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,14 +30,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yimi.ledger.LedgerApp
-import com.yimi.ledger.diag.DiagnosticLog
 import com.yimi.ledger.models.ModelCatalog
 import com.yimi.ledger.models.ModelManager
 import com.yimi.ledger.models.ModelPaths
 import com.yimi.ledger.models.ModelPhase
 import com.yimi.ledger.models.ModelUiState
-import com.yimi.ledger.nlp.ParseFailure
-import com.yimi.ledger.nlp.SelfTestRunner
 import com.yimi.ledger.ui.theme.Bg
 import com.yimi.ledger.ui.theme.FillMuted
 import com.yimi.ledger.ui.theme.Hairline
@@ -50,9 +42,7 @@ import com.yimi.ledger.ui.theme.Ink
 import com.yimi.ledger.ui.theme.InkSecondary
 import com.yimi.ledger.ui.theme.StatusPill
 import com.yimi.ledger.ui.theme.SurfaceWhite
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 @Composable
 fun ModelsScreen(
@@ -65,23 +55,11 @@ fun ModelsScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val app = context.applicationContext as LedgerApp
-    var selfTestText by remember { mutableStateOf("") }
-    var selfTesting by remember { mutableStateOf(false) }
-    var selfTestStage by remember { mutableStateOf("") }
-    var selfTestElapsed by remember { mutableLongStateOf(0L) }
-    val selfTestRunner = remember {
-        SelfTestRunner(parse = { text, today, onStage ->
-            app.container.pipeline.parse(text, today, onStage)
-        })
-    }
-    LaunchedEffect(selfTesting) {
-        if (!selfTesting) return@LaunchedEffect
-        val started = System.currentTimeMillis()
-        while (selfTesting) {
-            selfTestElapsed = System.currentTimeMillis() - started
-            delay(400)
-        }
-    }
+    val selfTest by app.container.selfTest.state.collectAsState()
+    val selfTesting = selfTest.running
+    val selfTestText = selfTest.resultText
+    val selfTestStage = selfTest.stage
+    val selfTestElapsed = selfTest.elapsedMs
     val anyDownloading = states.any { it.downloading }
     val allReady = states.all { it.installed }
     Column(
@@ -144,43 +122,7 @@ fun ModelsScreen(
             enabled = !selfTesting && manager.llmReady(),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            scope.launch {
-                selfTesting = true
-                selfTestStage = "准备"
-                selfTestText = "正在加载 MiniCPM5-2B 并解析「今天吃饭35。」"
-                DiagnosticLog.append("自检开始")
-                try {
-                    val result = selfTestRunner.run(today = LocalDate.now()) { stage ->
-                        DiagnosticLog.append("自检阶段=$stage")
-                        scope.launch {
-                            selfTestStage = stage
-                            selfTestText = "$stage · 已用 ${selfTestElapsed} ms"
-                        }
-                    }
-                    val outcome = result.outcome
-                    selfTestText = when {
-                        result.error != null && outcome == null ->
-                            "自检失败（${result.elapsedMs} ms）：${result.error}"
-                        outcome != null && outcome.items.isNotEmpty() -> {
-                            val item = outcome.items.first()
-                            "自检成功（${result.elapsedMs} ms）：${item.type} / ${"%.2f".format(item.amount)} / ${item.category} / ${item.date} / ${item.note}"
-                        }
-                        outcome != null ->
-                            "自检失败（${result.elapsedMs} ms）：${ParseFailure.message(outcome.fallbackReason, outcome.detail)}"
-                        else -> "自检失败（${result.elapsedMs} ms）：未知错误"
-                    }
-                    if (outcome != null) {
-                        DiagnosticLog.recordParse("自检", outcome, result.elapsedMs)
-                    } else {
-                        DiagnosticLog.append(selfTestText)
-                    }
-                } catch (error: Throwable) {
-                    selfTestText = "自检失败：${error.message ?: error.javaClass.simpleName}"
-                    DiagnosticLog.appendError("自检异常", error)
-                } finally {
-                    selfTesting = false
-                }
-            }
+            app.container.selfTest.start()
         }
         if (selfTesting) {
             Text(

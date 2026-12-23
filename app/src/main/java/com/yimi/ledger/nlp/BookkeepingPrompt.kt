@@ -2,37 +2,29 @@ package com.yimi.ledger.nlp
 
 object BookkeepingPrompt {
     /**
-     * MiniCPM5-2B ChatML prompt with thinking disabled.
-     * Official template prepends BOS (`<s>`) and, when enable_thinking=false,
-     * the empty `<think>\n\n</think>` prefix so GBNF can constrain the assistant
-     * turn to a JSON array immediately.
+     * Compact MiniCPM5 ChatML prompt. Thinking stays off so GBNF can emit JSON
+     * immediately. Relative dates are resolved later by DateReferenceBuilder,
+     * so the prompt only needs today/yesterday anchors.
      */
     fun build(userText: String, dateTable: DateReferenceTable): String {
+        val today = dateTable.iso("今天") ?: dateTable.today.toString()
+        val yesterday = dateTable.iso("昨天") ?: dateTable.today.minusDays(1).toString()
         val instruction = """
-你是一个完全离线的中文记账助手。请把用户的口语记账内容解析成 JSON 数组。
-只输出 JSON，不要解释，不要 Markdown，不要输出思考过程。
-
-规则：
-1. 数组中每个对象必须包含字段：amount, type, category, date, note。
-2. type 只能是 "expense"、"income" 或 "transfer"。
-3. 支出 category 只能是：餐饮、交通、购物、娱乐、居住、医疗、通讯、其他。
-4. 收入 category 只能是：工资、兼职、红包、理财、其他。
-5. 转账 category 使用 "其他" 或 "转账" 均可，note 写清转出和转入账户。
-6. date 必须是 YYYY-MM-DD，并优先使用下面的日期对照表。
-7. amount 为数字，单位人民币元。
-8. 一句话里有多笔账时，输出多个对象。
-9. note 保留简短中文备注，并保留微信、支付宝、现金、储蓄卡、信用卡、花呗等账户名。
-
-${dateTable.asPromptBlock()}
-
-用户说：
-$userText
+解析记账，只输出 JSON 数组。字段 amount,type,category,date,note。
+type 为 expense、income 或 transfer。
+支出分类：餐饮、交通、购物、娱乐、居住、医疗、通讯、其他。
+收入分类：工资、兼职、红包、理财、其他。
+转账用 transfer，note 写清账户。
+今天=$today，昨天=$yesterday。date 用 YYYY-MM-DD。
+例：今天吃饭35 → [{"amount":35,"type":"expense","category":"餐饮","date":"$today","note":"吃饭"}]
+例：支付宝转微信500 → [{"amount":500,"type":"transfer","category":"转账","date":"$today","note":"支付宝转微信"}]
+用户：$userText
 """.trimIndent()
 
         return buildString {
             append("<s>")
             append("<|im_start|>system\n")
-            append("You are a helpful assistant. 关闭思考模式，直接给出最终答案。")
+            append("关闭思考，只输出 JSON。")
             append("<|im_end|>\n")
             append("<|im_start|>user\n")
             append(instruction)
