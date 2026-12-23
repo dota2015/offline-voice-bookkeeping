@@ -19,6 +19,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,7 @@ import androidx.lifecycle.ViewModelProvider
 import com.yimi.ledger.data.model.ParsedTransaction
 import com.yimi.ledger.ui.home.HomeScreen
 import com.yimi.ledger.ui.home.HomeViewModel
+import com.yimi.ledger.ui.models.BundledInitOverlay
 import com.yimi.ledger.ui.models.ModelsScreen
 import com.yimi.ledger.ui.settings.SettingsScreen
 import com.yimi.ledger.ui.stats.StatsScreen
@@ -57,7 +59,12 @@ class MainActivity : ComponentActivity() {
             YimiTheme {
                 var tab by remember { mutableStateOf(Tab.HOME) }
                 var showModels by remember { mutableStateOf(false) }
-                LaunchedEffect(Unit) { voiceViewModel.refreshAsrHint() }
+                val init by container.modelManager.initState.collectAsState()
+                LaunchedEffect(init.done) { voiceViewModel.refreshAsrHint() }
+                if (!init.done || init.running) {
+                    BundledInitOverlay(init)
+                    return@YimiTheme
+                }
                 Scaffold(
                     bottomBar = {
                         if (!showModels) {

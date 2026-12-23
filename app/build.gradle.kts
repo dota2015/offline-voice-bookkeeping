@@ -74,6 +74,9 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+    androidResources {
+        noCompress += listOf("onnx", "gguf", "bin")
+    }
     if (ndkAvailable) {
         ndkVersion = "27.0.12077973"
         externalNativeBuild {
@@ -87,6 +90,20 @@ android {
         unitTests.isReturnDefaultValues = true
     }
 }
+
+val fetchBundledModels = tasks.register<Exec>("fetchBundledModels") {
+    group = "build"
+    description = "Download SenseVoice INT8 and Qwen2.5 1.5B Q4_K_M into assets/models"
+    workingDir = rootProject.projectDir
+    commandLine("bash", rootProject.file("scripts/fetch_models.sh").absolutePath)
+    val asrOnnx = file("src/main/assets/models/asr/model.int8.onnx")
+    val asrTokens = file("src/main/assets/models/asr/tokens.txt")
+    val llm = file("src/main/assets/models/llm/qwen2.5-1.5b-instruct-q4_k_m.gguf")
+    outputs.files(asrOnnx, asrTokens, llm)
+    onlyIf { !asrOnnx.exists() || !asrTokens.exists() || !llm.exists() }
+}
+
+tasks.named("preBuild").configure { dependsOn(fetchBundledModels) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")

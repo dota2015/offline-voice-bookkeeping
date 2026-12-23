@@ -35,6 +35,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.yimi.ledger.ui.confirm.ConfirmSheet
+import com.yimi.ledger.ui.models.BundledInitOverlay
 import com.yimi.ledger.ui.theme.Cream
 import com.yimi.ledger.ui.theme.CreamCard
 import com.yimi.ledger.ui.theme.Terracotta
@@ -59,7 +60,12 @@ class QuickVoiceActivity : ComponentActivity() {
         setContent {
             YimiTheme {
                 val voice by voiceViewModel.state.collectAsState()
+                val init by container.modelManager.initState.collectAsState()
                 val scope = rememberCoroutineScope()
+                if (!init.done || init.running) {
+                    BundledInitOverlay(init)
+                    return@YimiTheme
+                }
                 LaunchedEffect(voice.phase) {
                     if (voice.phase == VoicePhase.IDLE && voice.drafts.isEmpty() && voice.rawText.isNotBlank()) {
                         // saved

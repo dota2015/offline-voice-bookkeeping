@@ -7,6 +7,7 @@ import android.os.Build
 import com.yimi.ledger.backup.BackupScheduler
 import com.yimi.ledger.di.AppContainer
 import com.yimi.ledger.models.ModelPaths
+import kotlinx.coroutines.launch
 
 class LedgerApp : Application() {
     lateinit var container: AppContainer
@@ -18,6 +19,9 @@ class LedgerApp : Application() {
         container = AppContainer(this)
         ModelPaths.importFromExternalIfNeeded(this)
         container.modelManager.refresh()
+        container.appScope.launch {
+            runCatching { container.modelManager.ensureBundledExtracted() }
+        }
         createChannels()
         BackupScheduler.ensurePeriodic(this)
     }

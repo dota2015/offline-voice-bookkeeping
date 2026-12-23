@@ -20,7 +20,9 @@ out/
 app/src/main/cpp/llama.cpp/
 *.gguf
 *.onnx
-models/
+/models/
+app/src/main/assets/models/
+.model-cache/
 # Keep the vendored AAR; ignore accidental extras
 app/libs/*.aar
 !app/libs/sherpa-onnx-1.12.15.aar

@@ -1,6 +1,6 @@
 # 一米记账 · 纯端侧 AI 语音记账
 
-完全离线的 Android 本地语音记账应用。语音识别、语义解析、账本存储全部在手机上完成，不依赖云端大模型。网络仅用于**可选**的首次模型下载，以及用户自行配置的 WebDAV 备份。
+完全离线的 Android 本地语音记账应用。语音识别、语义解析、账本存储全部在手机上完成，不依赖云端大模型。正式打包的 APK 会内置 SenseVoice-Small INT8 与 Qwen2.5 1.5B Q4_K_M，安装后即可离线使用。网络仅用于构建前拉取权重、可选的自定义模型替换，以及用户自行配置的 WebDAV 备份。
 
 ## 流水线
 
@@ -54,13 +54,21 @@ app/src/main/assets/bookkeeping.gbnf
 ## 用 Android Studio 构建
 
 1. 安装 Android Studio Ladybug 或更新版本，并安装 SDK 35、NDK、CMake。
-2. 打开本仓库根目录，等待 Gradle Sync。
-3. 连接真机（推荐 arm64），运行 `app`。
-4. 首次进入「设置 → 模型管理」，下载 SenseVoice-Small 与 Qwen2.5 1.5B。
+2. 拉取将打进 APK 的真实权重（Git 不保存约 1.3GB 二进制）：
+
+```bash
+bash scripts/fetch_models.sh
+# 或
+./gradlew fetchBundledModels
+```
+
+3. 打开本仓库根目录，等待 Gradle Sync。
+4. 连接真机（推荐 arm64），运行 `app`。首次启动会显示「正在初始化离线模型...」，把 assets 解压到 `filesDir/models/`。
 
 命令行：
 
 ```bash
+bash scripts/fetch_models.sh
 ./gradlew assembleDebug
 ./gradlew testDebugUnitTest
 ```
@@ -98,20 +106,31 @@ CMake 检测到子模块后会自动：
 
 工程内置官方 Android AAR：`app/libs/sherpa-onnx-1.12.15.aar`（含 `libsherpa-onnx-jni.so` 与 Kotlin API）。若该文件缺失，可从 [sherpa-onnx v1.12.15](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.12.15) 重新下载。
 
-模型**不**打包进 APK，运行时从：
+构建时若已运行 `scripts/fetch_models.sh`，下列文件会以 **不压缩** 方式打进 APK assets：
+
+```
+assets/models/asr/model.int8.onnx
+assets/models/asr/tokens.txt
+assets/models/llm/qwen2.5-1.5b-instruct-q4_k_m.gguf
+```
+
+首次启动解压到：
 
 ```
 filesDir/models/asr/model.int8.onnx
 filesDir/models/asr/tokens.txt
+filesDir/models/llm/qwen2.5-1.5b-instruct-q4_k_m.gguf
 ```
 
-加载。模型缺失时 UI 会明确提示，应用仍可启动，可用文本框输入记账语句。
+已解压且大小匹配时会跳过。模型管理页对内置模型显示「已内置就绪」，并支持重新解压或自定义替换。若构建时未放入 assets，应用仍可启动，可用文本框输入记账语句。
 
 如需升级 AAR：从 [sherpa-onnx Releases](https://github.com/k2-fsa/sherpa-onnx/releases) 下载新的 `sherpa-onnx-*.aar`，替换 `app/libs/` 中的文件，并同步修改 `SherpaOnnxAsrEngine` 所调用的 Kotlin API。
 
 ## 下载或 adb push 模型
 
-### 应用内下载（需网络，仅首次）
+权重默认应通过 `scripts/fetch_models.sh` 放入 `app/src/main/assets/models/` 再打包。该目录已被 `.gitignore` 忽略，避免把大文件写入 Git 历史。
+
+### 应用内下载（可选，用于自定义替换）
 
 打开「设置 → 模型管理」：
 
@@ -175,6 +194,7 @@ adb shell run-as com.yimi.ledger mkdir -p files/models/asr files/models/llm
 - `ModelLifecycleManager`（预加载 + 30 秒卸载）
 - `CsvExporter`
 - `PaymentNotificationParser`
+- `BundledModelInstaller`（内置资源检测、按大小跳过、尺寸变化后重新解压）
 
 ## 隐私
 
