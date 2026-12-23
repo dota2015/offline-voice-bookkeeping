@@ -137,7 +137,13 @@ class UiScreenshotTest {
     private fun seedBundledModels(app: LedgerApp) {
         fun place(dest: File, size: Long) {
             dest.parentFile?.mkdirs()
-            RandomAccessFile(dest, "rw").use { it.setLength(size) }
+            RandomAccessFile(dest, "rw").use { raf ->
+                raf.setLength(size)
+                if (dest.extension.equals("gguf", ignoreCase = true)) {
+                    raf.seek(0)
+                    raf.write(byteArrayOf('G'.code.toByte(), 'G'.code.toByte(), 'U'.code.toByte(), 'F'.code.toByte()))
+                }
+            }
         }
         place(File(app.filesDir, "models/asr/model.int8.onnx"), 239_233_841L)
         place(File(app.filesDir, "models/asr/tokens.txt"), 315_894L)

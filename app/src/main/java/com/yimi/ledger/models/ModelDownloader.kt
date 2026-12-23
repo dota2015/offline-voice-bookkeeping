@@ -213,6 +213,13 @@ class ModelDownloader(
                 error("SHA-256 校验失败")
             }
         }
+        if (dest.name.endsWith(".gguf", ignoreCase = true) || part.name.contains(".gguf", ignoreCase = true)) {
+            val gguf = GgufValidator.validate(part, expectedSize = expectedSize)
+            if (!gguf.ok) {
+                part.delete()
+                error(gguf.reason)
+            }
+        }
         atomicReplace(part, dest)
         onProgress(DownloadProgress(dest.length(), dest.length(), 0L, url))
     }

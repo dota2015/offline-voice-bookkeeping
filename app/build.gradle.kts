@@ -6,7 +6,14 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-val llamaCppPresent = file("src/main/cpp/llama.cpp/CMakeLists.txt").exists()
+val fetchLlamaCpp = tasks.register<Exec>("fetchLlamaCpp") {
+    group = "build"
+    description = "Clone pinned llama.cpp v1.2.0 for on-device MiniCPM5 inference"
+    workingDir = rootProject.projectDir
+    commandLine("bash", rootProject.file("scripts/fetch_llama_cpp.sh").absolutePath)
+    outputs.file(file("src/main/cpp/llama.cpp/CMakeLists.txt"))
+    onlyIf { !file("src/main/cpp/llama.cpp/src/llama-vocab.cpp").exists() }
+}
 val sdkDir = System.getenv("ANDROID_HOME")
     ?: System.getenv("ANDROID_SDK_ROOT")
     ?: rootProject.file("local.properties").takeIf { it.exists() }?.readLines()
@@ -25,8 +32,8 @@ android {
         applicationId = "com.yimi.ledger"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.0.3"
+        versionCode = 5
+        versionName = "1.0.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
@@ -36,7 +43,6 @@ android {
                 cppFlags += listOf("-std=c++17", "-O2")
                 arguments += listOf(
                     "-DANDROID_STL=c++_shared",
-                    "-DYIMI_USE_LLAMA_CPP=${if (llamaCppPresent) "ON" else "OFF"}",
                 )
             }
         }
@@ -105,6 +111,14 @@ android {
             )
             it.systemProperty("roborazzi.test.record", "true")
             it.maxHeapSize = "4g"
+        }
+    }
+}
+
+if (ndkAvailable) {
+    tasks.configureEach {
+        if (name.startsWith("configureCMake") || name.startsWith("buildCMake") || name == "preBuild") {
+            dependsOn(fetchLlamaCpp)
         }
     }
 }

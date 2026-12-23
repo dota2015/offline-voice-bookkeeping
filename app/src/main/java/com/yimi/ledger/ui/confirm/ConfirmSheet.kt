@@ -51,6 +51,7 @@ fun ConfirmSheet(
     compactActions: Boolean = false,
     accounts: List<com.yimi.ledger.data.db.AccountEntity> = emptyList(),
     onPickAttachment: ((Int) -> Unit)? = null,
+    parseError: String? = null,
 ) {
     Column(
         modifier = Modifier
@@ -70,6 +71,15 @@ fun ConfirmSheet(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 color = InkSecondary,
                 fontSize = 13.sp,
+            )
+        }
+        if (!parseError.isNullOrBlank()) {
+            Text(
+                parseError,
+                modifier = Modifier.padding(bottom = 12.dp),
+                color = Color(0xFFDC2626),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
             )
         }
         drafts.forEachIndexed { index, item ->

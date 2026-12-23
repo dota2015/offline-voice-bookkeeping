@@ -42,6 +42,7 @@ data class ParseOutcome(
     val rawText: String,
     val engine: String,
     val fallbackReason: String? = null,
+    val detail: String? = null,
 ) {
     val success: Boolean get() = items.isNotEmpty()
 }

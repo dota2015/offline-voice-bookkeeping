@@ -112,7 +112,13 @@ class ModelManager(
             val dir = File(context.filesDir, spec.relativeDir)
             val installed = spec.files.all { file ->
                 File(dir, file.fileName).let { f ->
-                    f.exists() && f.length() > 0L && (file.expectedSize <= 0L || f.length() == file.expectedSize)
+                    val sizeOk = f.exists() && f.length() > 0L && (file.expectedSize <= 0L || f.length() == file.expectedSize)
+                    if (!sizeOk) return@let false
+                    if (file.fileName.endsWith(".gguf", ignoreCase = true)) {
+                        GgufValidator.validate(f, expectedSize = file.expectedSize).ok
+                    } else {
+                        true
+                    }
                 }
             }
             val isBundledSpec = spec.id == ModelCatalog.ASR.id || spec.id == ModelCatalog.LLM_MINICPM.id
@@ -128,6 +134,12 @@ class ModelManager(
             }
             val total = spec.expectedBytes
             val paused = !installed && partBytes > 0L
+            val corruptGguf = !installed && spec.files.any { file ->
+                val dest = File(dir, file.fileName)
+                file.fileName.endsWith(".gguf", ignoreCase = true) &&
+                    dest.exists() && dest.length() > 0L &&
+                    !GgufValidator.validate(dest, expectedSize = file.expectedSize).ok
+            }
             val phase = when {
                 installed -> ModelPhase.READY
                 bundled && isBundledSpec -> ModelPhase.BUNDLED_PENDING
@@ -145,8 +157,12 @@ class ModelManager(
                 totalBytes = total,
                 bundled = bundled && isBundledSpec,
                 phase = phase,
-                statusLabel = ModelDownloadStatus.label(phase, percent, bundledReady),
-                message = if (paused) "可继续下载" else "",
+                statusLabel = if (corruptGguf) "文件损坏" else ModelDownloadStatus.label(phase, percent, bundledReady),
+                message = when {
+                    corruptGguf -> "GGUF 校验失败，请删除后重新下载"
+                    paused -> "可继续下载"
+                    else -> ""
+                },
             )
         }
     }

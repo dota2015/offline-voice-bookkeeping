@@ -12,6 +12,10 @@ class LlamaBridge : LlamaEngine {
     @Volatile
     private var handle: Long = 0L
 
+    @Volatile
+    var lastError: String = ""
+        private set
+
     override val isNativeAvailable: Boolean
         get() = nativeReady && nativeIsAvailable()
 
@@ -20,25 +24,43 @@ class LlamaBridge : LlamaEngine {
     override suspend fun load(modelPath: String) = withContext(Dispatchers.Default) {
         mutex.withLock {
             if (!nativeReady) {
-                throw IllegalStateException("llama JNI 未加载（当前为编译安全桩，或尚未打包 native .so）")
+                lastError = "无法加载 libyimi_llama.so"
+                throw IllegalStateException(lastError)
             }
             if (!nativeIsAvailable()) {
-                throw IllegalStateException("当前 APK 使用 llama.cpp 桩实现。请按 README 接入 llama.cpp 子模块后重新编译。")
+                lastError = "当前 APK 未链接 llama.cpp 推理引擎"
+                throw IllegalStateException(lastError)
             }
             if (handle != 0L) return@withLock
-            val ptr = nativeLoadModel(modelPath, 2048, 4)
+            val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
+            val ptr = nativeLoadModel(modelPath, 2048, threads)
             if (ptr == 0L) {
-                throw IllegalStateException("无法加载 GGUF 模型: $modelPath")
+                lastError = nativeLastError().ifBlank { "无法加载 GGUF 模型: $modelPath" }
+                throw IllegalStateException(lastError)
             }
             handle = ptr
+            lastError = ""
         }
     }
 
     override suspend fun generate(prompt: String, grammar: String, maxTokens: Int): String =
         withContext(Dispatchers.Default) {
             mutex.withLock {
-                if (handle == 0L) throw IllegalStateException("模型尚未加载")
-                nativeGenerate(handle, prompt, grammar, maxTokens)
+                if (handle == 0L) {
+                    lastError = "模型尚未加载"
+                    throw IllegalStateException(lastError)
+                }
+                val output = nativeGenerate(handle, prompt, grammar, maxTokens)
+                val nativeError = nativeLastError()
+                if (output.isBlank()) {
+                    lastError = nativeError.ifBlank { "模型没有生成有效内容" }
+                    throw IllegalStateException(lastError)
+                }
+                if (nativeError.isNotBlank()) {
+                    Log.w(TAG, "generate finished with warning: $nativeError")
+                }
+                lastError = nativeError
+                output
             }
         }
 
@@ -51,6 +73,7 @@ class LlamaBridge : LlamaEngine {
     }
 
     private external fun nativeIsAvailable(): Boolean
+    private external fun nativeLastError(): String
     private external fun nativeLoadModel(modelPath: String, nCtx: Int, nThreads: Int): Long
     private external fun nativeGenerate(handle: Long, prompt: String, grammar: String, maxTokens: Int): String
     private external fun nativeRelease(handle: Long)
@@ -63,8 +86,11 @@ class LlamaBridge : LlamaEngine {
             System.loadLibrary("yimi_llama")
             true
         } catch (error: UnsatisfiedLinkError) {
-            Log.w(TAG, "yimi_llama not loaded: ${error.message}")
+            Log.e(TAG, "yimi_llama not loaded: ${error.message}")
             false
         }
+
+        @JvmStatic
+        val nativeLoadError: String? = if (nativeReady) null else "无法加载 libyimi_llama.so"
     }
 }

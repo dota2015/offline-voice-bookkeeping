@@ -67,7 +67,7 @@ app/src/main/assets/bookkeeping.gbnf
 
 Debug APK 输出：`app/build/outputs/apk/debug/app-debug.apk`
 
-Debug 包使用仓库内固定开发签名 `app/signing/xiajie-dev.jks`（alias `xiajie`）。这是方便真机覆盖升级的开发证书，不是应用商店发布证书。只要签名不变，后续 `v1.0.2`、`v1.0.3` 都可以直接覆盖安装，已下载到 `files/models/` 的 SenseVoice 与 MiniCPM5-2B 会保留，无需重新下载。
+Debug 包使用仓库内固定开发签名 `app/signing/xiajie-dev.jks`（alias `xiajie`）。这是方便真机覆盖升级的开发证书，不是应用商店发布证书。只要签名不变，后续 `v1.0.2`、`v1.0.3`、`v1.0.4` 都可以直接覆盖安装，已下载到 `files/models/` 的 SenseVoice 与 MiniCPM5-2B 会保留，无需重新下载。
 
 也可直接从 [GitHub Releases](https://github.com/dota2015/offline-voice-bookkeeping/releases) 下载已编译的瘦身 APK（约 60 MB，不含模型权重）。安装后在 App 内从魔搭社区下载 SenseVoice 与 MiniCPM5-2B。
 
@@ -91,27 +91,23 @@ bash scripts/fetch_models.sh
 
 `scripts/fetch_models.sh` 默认从魔搭社区拉取单文件，失败时回退 Hugging Face / GitHub Releases。
 
-未安装 NDK 时，Gradle 会跳过 native 编译，应用仍可安装；此时 L2 走 Kotlin 侧降级（多笔短句拆分 + 手动确认）。安装 NDK 后会编译 `libyimi_llama.so` 桩库，保证 JNI 可加载。
+安装 NDK 后，Gradle 会先执行 `scripts/fetch_llama_cpp.sh`，拉取固定版本 **llama.cpp v1.2.0**（含 MiniCPM5 `tokenizer.ggml.pre=minicpm5` 支持），再把真实推理引擎静态链接进 `libyimi_llama.so`。CMake 在找不到 llama.cpp 时会直接失败，不再编译只能返回空结果的桩库。
 
-## 接入 llama.cpp 完整推理
-
-默认 CMake 在找不到 `app/src/main/cpp/llama.cpp` 时编译 **stub**，`nativeIsAvailable()` 返回 false，应用可正常编译运行。
-
-启用真实端侧 LLM：
+## 端侧 llama.cpp 推理
 
 ```bash
-git submodule add https://github.com/ggml-org/llama.cpp.git app/src/main/cpp/llama.cpp
-git submodule update --init --recursive
-./gradlew assembleDebug
+bash scripts/fetch_llama_cpp.sh
+./gradlew :app:assembleDebug
 ```
 
-CMake 检测到子模块后会自动：
+构建会：
 
 - `add_subdirectory(llama.cpp)`
 - 关闭 OpenMP / CURL / examples
-- 链接 `llama`，启用 GBNF sampler（`llama_sampler_init_grammar`）
+- 静态链接 `llama`，启用 GBNF sampler
+- 用 mmap 加载 `filesDir/models/llm/MiniCPM5-2B-Q4_K_M.gguf`
 
-建议使用较新的 llama.cpp（`llama_model_load_from_file` / `llama_init_from_model` API）。若 API 更名，只需改 `app/src/main/cpp/llama_jni.cpp`。
+MiniCPM5-2B 的 GGUF `general.architecture` 为 `llama`，分词器 pre 类型为 `minicpm5`，因此必须使用 b9354 之后的 llama.cpp。设置页提供「自检 / 测试解析」，可在真机上确认模型加载、推理耗时和「今天吃饭35。」的解析结果。
 
 内存策略：
 

@@ -25,6 +25,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Fetch llama.cpp
+        run: bash scripts/fetch_llama_cpp.sh
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -62,11 +65,25 @@ jobs:
       - name: Test and assemble debug APK
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --stacktrace
 
-      - name: Verify libyimi_llama.so is packaged
+      - name: Verify real llama.cpp is packaged
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -f "$APK"
           unzip -l "$APK" | grep -E "lib/.*/libyimi_llama.so"
+          python3 - << 'PY'
+          import zipfile
+          apk = "app/build/outputs/apk/debug/app-debug.apk"
+          with zipfile.ZipFile(apk) as zf:
+              info = zf.getinfo("lib/arm64-v8a/libyimi_llama.so")
+              data = zf.read(info)
+          print(f"libyimi_llama.so arm64 size={info.file_size}")
+          if info.file_size < 1_000_000:
+              raise SystemExit("libyimi_llama.so is too small; llama.cpp was not linked")
+          if b"llama.cpp stub: native inference is not linked" in data:
+              raise SystemExit("APK still contains the llama.cpp stub")
+          if b"minicpm5" not in data and b"llama_model_load_from_file" not in data:
+              raise SystemExit("APK native library does not look like a real llama.cpp build")
+          PY
           ls -lh "$APK"
 
       - name: Resolve artifact label
@@ -124,7 +141,11 @@ jobs:
           body: |
             ## 霞姐记账 ${{ steps.meta.outputs.label }}
 
-            这是可直接安装的 **Debug 瘦身 APK**，体积大约 60 MB，不含约 1.8GB 端侧模型权重。
+            这是可直接安装的 **Debug 瘦身 APK**，已内置真实 llama.cpp 推理引擎，不含约 1.8GB 端侧模型权重。可从 v1.0.3 直接覆盖安装，已下载模型会保留。
+
+            ### 本版修复
+            - 修复 v1.0.3 只打包了 llama.cpp 桩库、语音解析静默落成 ¥0.00 / 其他 的问题。
+            - 解析失败会显示原因；设置页可自检模型加载与「今天吃饭35。」解析结果。
 
             ### 安装后怎么用
             1. 下载下方 `offline-voice-bookkeeping-${{ steps.meta.outputs.label }}-debug.apk` 并安装。

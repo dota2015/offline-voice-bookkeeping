@@ -150,6 +150,13 @@ fun SettingsScreen(
                 showChevron = true,
                 onClick = onOpenModels,
             )
+            HairlineDivider()
+            SettingsRow(
+                title = "自检 / 测试解析",
+                subtitle = "加载 MiniCPM5-2B，解析「今天吃饭35。」并显示耗时",
+                showChevron = true,
+                onClick = onOpenModels,
+            )
         }
 
         SectionLabel("账本与分类")

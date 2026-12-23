@@ -18,10 +18,12 @@ object ModelPaths {
             "qwen2.5-3b-instruct-q4_k_m.gguf",
         )
         preferred.map { File(dir, it) }.firstOrNull { file ->
-            file.exists() && file.length() > 0L &&
-                (file.name != "MiniCPM5-2B-Q4_K_M.gguf" || file.length() == 1_561_318_368L)
+            val expected = if (file.name == "MiniCPM5-2B-Q4_K_M.gguf") ModelCatalog.MINICPM_SIZE else 0L
+            GgufValidator.validate(file, expectedSize = expected).ok
         }?.let { return it }
-        return dir.listFiles()?.firstOrNull { it.extension.equals("gguf", true) && it.length() > 0 }
+        return dir.listFiles()?.firstOrNull { file ->
+            file.extension.equals("gguf", true) && GgufValidator.validate(file).ok
+        }
     }
 
     fun asrReady(context: Context): Boolean =

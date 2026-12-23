@@ -19,20 +19,26 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yimi.ledger.LedgerApp
 import com.yimi.ledger.models.ModelCatalog
 import com.yimi.ledger.models.ModelManager
 import com.yimi.ledger.models.ModelPaths
 import com.yimi.ledger.models.ModelPhase
 import com.yimi.ledger.models.ModelUiState
+import com.yimi.ledger.nlp.ParseFailure
 import com.yimi.ledger.ui.theme.Bg
 import com.yimi.ledger.ui.theme.FillMuted
 import com.yimi.ledger.ui.theme.Hairline
@@ -40,7 +46,10 @@ import com.yimi.ledger.ui.theme.Ink
 import com.yimi.ledger.ui.theme.InkSecondary
 import com.yimi.ledger.ui.theme.StatusPill
 import com.yimi.ledger.ui.theme.SurfaceWhite
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 @Composable
 fun ModelsScreen(
@@ -50,6 +59,10 @@ fun ModelsScreen(
     val states by manager.states.collectAsState()
     val init by manager.initState.collectAsState()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val app = context.applicationContext as LedgerApp
+    var selfTestText by remember { mutableStateOf("") }
+    var selfTesting by remember { mutableStateOf(false) }
     val anyDownloading = states.any { it.downloading }
     val allReady = states.all { it.installed }
     Column(
@@ -104,6 +117,39 @@ fun ModelsScreen(
             modifier = Modifier.fillMaxWidth(),
         ) {
             scope.launch { runCatching { manager.downloadAll() } }
+        }
+        Spacer(Modifier.height(10.dp))
+        YimiActionButton(
+            label = if (selfTesting) "自检中…" else "自检 / 测试解析",
+            filled = false,
+            enabled = !selfTesting && manager.llmReady(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            scope.launch {
+                selfTesting = true
+                selfTestText = "正在加载 MiniCPM5-2B 并解析「今天吃饭35。」"
+                val started = System.currentTimeMillis()
+                val today = LocalDate.now()
+                val outcome = withContext(Dispatchers.Default) {
+                    app.container.pipeline.parse("今天吃饭35。", today)
+                }
+                val elapsed = System.currentTimeMillis() - started
+                selfTestText = if (outcome.items.isNotEmpty()) {
+                    val item = outcome.items.first()
+                    "自检成功（${elapsed} ms）：${item.type} / ${"%.2f".format(item.amount)} / ${item.category} / ${item.date} / ${item.note}"
+                } else {
+                    "自检失败（${elapsed} ms）：${ParseFailure.message(outcome.fallbackReason, outcome.detail)}"
+                }
+                selfTesting = false
+            }
+        }
+        if (selfTestText.isNotBlank()) {
+            Text(
+                selfTestText,
+                color = InkSecondary,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
         Spacer(Modifier.height(14.dp))
         states.forEach { state ->

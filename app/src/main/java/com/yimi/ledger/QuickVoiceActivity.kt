@@ -118,6 +118,7 @@ class QuickVoiceActivity : ComponentActivity() {
                             ConfirmSheet(
                                 rawText = voice.rawText,
                                 drafts = voice.drafts,
+                                parseError = voice.error,
                                 onChange = voiceViewModel::updateDrafts,
                                 onSave = {
                                     scope.launch {

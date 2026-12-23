@@ -147,11 +147,11 @@ class VoiceSessionViewModel(
                 needsModelDownload = false,
             )
             val outcome: ParseOutcome = container.pipeline.parse(text)
-            if (outcome.fallbackReason == "llm-missing") {
+            if (outcome.fallbackReason == "llm-missing" || outcome.fallbackReason == "gguf-invalid") {
                 _state.value = _state.value.copy(
                     phase = VoicePhase.ERROR,
                     statusText = "模型未就绪",
-                    error = "请先下载 MiniCPM5-2B",
+                    error = com.yimi.ledger.nlp.ParseFailure.message(outcome.fallbackReason, outcome.detail),
                     needsModelDownload = true,
                 )
                 return@launch
@@ -160,6 +160,7 @@ class VoiceSessionViewModel(
                 _state.value = _state.value.copy(
                     phase = VoicePhase.CONFIRM,
                     statusText = "请手动确认",
+                    error = com.yimi.ledger.nlp.ParseFailure.message(outcome.fallbackReason, outcome.detail),
                     drafts = listOf(
                         ParsedTransaction(
                             amount = 0.0,
@@ -175,6 +176,7 @@ class VoiceSessionViewModel(
                 _state.value = _state.value.copy(
                     phase = VoicePhase.CONFIRM,
                     statusText = "请确认",
+                    error = null,
                     drafts = outcome.items,
                     rawText = text,
                 )
@@ -210,7 +212,7 @@ class VoiceSessionViewModel(
     }
 
     fun dismissConfirm() {
-        _state.value = _state.value.copy(phase = VoicePhase.IDLE, statusText = "按住说话", drafts = emptyList(), needsModelDownload = false)
+        _state.value = _state.value.copy(phase = VoicePhase.IDLE, statusText = "按住说话", drafts = emptyList(), needsModelDownload = false, error = null)
         container.pipeline.scheduleUnload()
     }
 

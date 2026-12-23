@@ -421,6 +421,7 @@ fun HomeScreen(
                     pendingAttachIndex = index
                     pickReceipt.launch("image/*")
                 },
+                parseError = voice.error,
             )
         }
     }
