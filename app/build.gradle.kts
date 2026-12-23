@@ -113,7 +113,9 @@ val fetchBundledModels = tasks.register<Exec>("fetchBundledModels") {
     onlyIf { !asrOnnx.exists() || !asrTokens.exists() || !llm.exists() || oldQwen.exists() }
 }
 
-tasks.named("preBuild").configure { dependsOn(fetchBundledModels) }
+// Slim APK is the default: do not fetch 1.8GB weights during assemble.
+// Run `./gradlew fetchBundledModels` or `bash scripts/fetch_models.sh` only when
+// packaging a fully offline bundle.
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
@@ -151,6 +153,7 @@ dependencies {
     implementation(files("libs/sherpa-onnx-1.12.15.aar"))
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("com.google.truth:truth:1.4.4")
     testImplementation("androidx.test.ext:junit:1.2.1")

@@ -50,7 +50,7 @@ class UiScreenshotTest {
             composeRule.onAllNodesWithTextSafe("午饭")
         }
         composeRule.waitUntil(8_000) {
-            !composeRule.onAllNodesWithTextSafe("未找到 SenseVoice-Small")
+            !composeRule.onAllNodesWithTextSafe("请在「设置 → 端侧 AI 模型」")
         }
     }
 
@@ -105,7 +105,7 @@ class UiScreenshotTest {
     fun captureSettingsAndModels() {
         composeRule.onNodeWithText("设置").performClick()
         composeRule.waitUntil(8_000) {
-            composeRule.onAllNodesWithTextSafe("管理与重新解压")
+            composeRule.onAllNodesWithTextSafe("下载与管理")
         }
         composeRule.onNodeWithText("端侧 AI 模型").assertExists()
         composeRule.onNodeWithText("导出 CSV 表格").assertExists()
@@ -114,15 +114,21 @@ class UiScreenshotTest {
         composeRule.onNodeWithText("系统通知权限设置").assertExists()
         assertTrue(composeRule.onAllNodesWithTextSafe("SenseVoice-Small"))
         assertTrue(composeRule.onAllNodesWithTextSafe("MiniCPM5-2B"))
-        assertTrue(composeRule.onAllNodesWithTextSafe("已内置就绪"))
+        assertTrue(
+            composeRule.onAllNodesWithTextSafe("已就绪") ||
+                composeRule.onAllNodesWithTextSafe("已内置就绪"),
+        )
         capture("/opt/cursor/artifacts/screen-4-settings-models.png")
-        composeRule.onNodeWithText("管理与重新解压").performClick()
+        composeRule.onNodeWithText("下载与管理").performClick()
         composeRule.waitUntil(8_000) {
-            composeRule.onAllNodesWithTextSafe("模型管理")
+            composeRule.onAllNodesWithTextSafe("下载源：魔搭社区")
         }
         assertTrue(composeRule.onAllNodesWithTextSafe("SenseVoice-Small"))
         assertTrue(composeRule.onAllNodesWithTextSafe("MiniCPM5-2B"))
-        assertTrue(composeRule.onAllNodesWithTextSafe("已内置就绪"))
+        assertTrue(
+            composeRule.onAllNodesWithTextSafe("已就绪") ||
+                composeRule.onAllNodesWithTextSafe("已内置就绪"),
+        )
     }
 
     @OptIn(ExperimentalRoborazziApi::class)

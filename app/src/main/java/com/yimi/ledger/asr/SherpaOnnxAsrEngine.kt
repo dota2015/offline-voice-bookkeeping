@@ -36,7 +36,7 @@ class SherpaOnnxAsrEngine(
         if (!modelFile.exists() || !tokensFile.exists()) {
             return AsrAvailability(
                 AsrStatus.MODEL_MISSING,
-                "未找到 SenseVoice-Small 模型。若 APK 已内置权重，请等待首次解压完成；否则请在「模型管理」中处理。目录：${modelDir.absolutePath}",
+                "未找到 SenseVoice-Small 模型。请在「设置 → 端侧 AI 模型」从魔搭社区下载，或等待内置权重解压完成。",
                 modelDir.absolutePath,
             )
         }

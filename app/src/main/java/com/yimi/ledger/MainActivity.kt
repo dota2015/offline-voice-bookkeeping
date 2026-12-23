@@ -67,7 +67,10 @@ class MainActivity : ComponentActivity() {
                 var tab by remember { mutableStateOf(Tab.HOME) }
                 var showModels by remember { mutableStateOf(false) }
                 val init by container.modelManager.initState.collectAsState()
-                LaunchedEffect(init.done) { voiceViewModel.refreshAsrHint() }
+                val modelStates by container.modelManager.states.collectAsState()
+                val asrReady = modelStates.find { it.spec.id == com.yimi.ledger.models.ModelCatalog.ASR.id }?.installed == true
+                val llmReady = modelStates.find { it.spec.id == com.yimi.ledger.models.ModelCatalog.LLM_MINICPM.id }?.installed == true
+                LaunchedEffect(init.done, asrReady) { voiceViewModel.refreshAsrHint() }
                 if (!init.done || init.running) {
                     BundledInitOverlay(init)
                     return@YimiTheme
@@ -114,11 +117,17 @@ class MainActivity : ComponentActivity() {
                 ) { padding ->
                     androidx.compose.foundation.layout.Box(Modifier.padding(padding)) {
                         when {
-                            showModels -> ModelsScreen(container.modelManager)
+                            showModels -> ModelsScreen(
+                                manager = container.modelManager,
+                                onBack = { showModels = false },
+                            )
                             tab == Tab.HOME -> HomeScreen(
                                 homeViewModel = homeViewModel,
                                 voiceViewModel = voiceViewModel,
                                 onRequestMic = { requestNeededPermissions() },
+                                asrReady = asrReady,
+                                llmReady = llmReady,
+                                onOpenModels = { showModels = true },
                             )
                             tab == Tab.STATS -> StatsScreen(statsViewModel)
                             else -> SettingsScreen(onOpenModels = { showModels = true })

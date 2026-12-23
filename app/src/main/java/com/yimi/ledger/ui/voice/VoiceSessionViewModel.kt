@@ -63,6 +63,15 @@ class VoiceSessionViewModel(
     }
 
     fun onPressStart(context: Context) {
+        if (!container.modelManager.asrReady()) {
+            _state.value = _state.value.copy(
+                phase = VoicePhase.ERROR,
+                error = "请先下载语音模型",
+                statusText = "模型未就绪",
+                asrHint = "请先下载语音模型",
+            )
+            return
+        }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {

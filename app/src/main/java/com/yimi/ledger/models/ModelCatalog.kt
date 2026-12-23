@@ -7,15 +7,51 @@ data class ModelSpec(
     val files: List<ModelFile>,
     val approxSizeLabel: String,
     val adbHint: String,
-)
+    val archiveFallbacks: List<ArchiveFallback> = emptyList(),
+) {
+    val expectedBytes: Long get() = files.sumOf { it.expectedSize.coerceAtLeast(0L) }
+}
 
 data class ModelFile(
     val fileName: String,
     val url: String,
+    val fallbackUrls: List<String> = emptyList(),
+    val expectedSize: Long = 0L,
+    val sha256: String? = null,
     val archiveEntry: String? = null,
+) {
+    val sources: List<String> get() = (listOf(url) + fallbackUrls).distinct()
+}
+
+data class ArchiveFallback(
+    val url: String,
+    val entries: Map<String, String>,
 )
 
 object ModelCatalog {
+    const val SOURCE_LABEL = "魔搭社区 (ModelScope)"
+
+    const val SENSEVOICE_ONNX_SHA256 =
+        "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51"
+    const val SENSEVOICE_TOKENS_SHA256 =
+        "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"
+    const val SENSEVOICE_ONNX_SIZE = 239_233_841L
+    const val SENSEVOICE_TOKENS_SIZE = 315_894L
+
+    const val MINICPM_SHA256 =
+        "ec2d5801640099e97d8d7e8003ad4d81f336e757811f03a26173dddf386602fd"
+    const val MINICPM_SIZE = 1_561_318_368L
+    const val MINICPM_FILE = "MiniCPM5-2B-Q4_K_M.gguf"
+
+    private const val MODELSCOPE_SENSEVOICE =
+        "https://www.modelscope.cn/models/poloniumrock/SenseVoiceSmallOnnx/resolve/master"
+    private const val MODELSCOPE_SENSEVOICE_MIRROR =
+        "https://www.modelscope.cn/models/chriscrs/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17/resolve/master"
+    private const val HF_SENSEVOICE =
+        "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main"
+    private const val GITHUB_SENSEVOICE_ARCHIVE =
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2"
+
     val ASR = ModelSpec(
         id = "sensevoice-small-int8",
         displayName = "SenseVoice-Small INT8",
@@ -23,17 +59,36 @@ object ModelCatalog {
         files = listOf(
             ModelFile(
                 fileName = "model.int8.onnx",
-                url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2",
-                archiveEntry = "model.int8.onnx",
+                url = "$MODELSCOPE_SENSEVOICE/model.int8.onnx",
+                fallbackUrls = listOf(
+                    "$MODELSCOPE_SENSEVOICE_MIRROR/model.int8.onnx",
+                    "$HF_SENSEVOICE/model.int8.onnx",
+                ),
+                expectedSize = SENSEVOICE_ONNX_SIZE,
+                sha256 = SENSEVOICE_ONNX_SHA256,
             ),
             ModelFile(
                 fileName = "tokens.txt",
-                url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2",
-                archiveEntry = "tokens.txt",
+                url = "$MODELSCOPE_SENSEVOICE/tokens.txt",
+                fallbackUrls = listOf(
+                    "$MODELSCOPE_SENSEVOICE_MIRROR/tokens.txt",
+                    "$HF_SENSEVOICE/tokens.txt",
+                ),
+                expectedSize = SENSEVOICE_TOKENS_SIZE,
+                sha256 = SENSEVOICE_TOKENS_SHA256,
             ),
         ),
         approxSizeLabel = "约 228 MB",
         adbHint = "adb push model.int8.onnx /sdcard/Android/data/com.yimi.ledger/files/models/asr/\nadb push tokens.txt /sdcard/Android/data/com.yimi.ledger/files/models/asr/",
+        archiveFallbacks = listOf(
+            ArchiveFallback(
+                url = GITHUB_SENSEVOICE_ARCHIVE,
+                entries = mapOf(
+                    "model.int8.onnx" to "model.int8.onnx",
+                    "tokens.txt" to "tokens.txt",
+                ),
+            ),
+        ),
     )
 
     val LLM_MINICPM = ModelSpec(
@@ -42,8 +97,14 @@ object ModelCatalog {
         relativeDir = "models/llm",
         files = listOf(
             ModelFile(
-                fileName = "MiniCPM5-2B-Q4_K_M.gguf",
-                url = "https://huggingface.co/openbmb/MiniCPM5-2B-GGUF/resolve/main/MiniCPM5-2B-Q4_K_M.gguf",
+                fileName = MINICPM_FILE,
+                url = "https://www.modelscope.cn/models/OpenBMB/MiniCPM5-2B-GGUF/resolve/master/MiniCPM5-2B-Q4_K_M.gguf",
+                fallbackUrls = listOf(
+                    "https://www.modelscope.cn/models/OpenBMB/MiniCPM5-2B-gguf/resolve/master/MiniCPM5-2B-Q4_K_M.gguf",
+                    "https://huggingface.co/openbmb/MiniCPM5-2B-GGUF/resolve/main/MiniCPM5-2B-Q4_K_M.gguf",
+                ),
+                expectedSize = MINICPM_SIZE,
+                sha256 = MINICPM_SHA256,
             ),
         ),
         approxSizeLabel = "约 1.56 GB",

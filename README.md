@@ -1,6 +1,6 @@
 # 一米记账 · 纯端侧 AI 语音记账
 
-完全离线的 Android 本地语音记账应用。语音识别、语义解析、账本存储全部在手机上完成，不依赖云端大模型。正式打包的 APK 会内置 SenseVoice-Small INT8 与 MiniCPM5-2B Q4_K_M，安装后即可离线使用。网络仅用于构建前拉取权重、可选的自定义模型替换，以及用户自行配置的 WebDAV 备份。
+完全离线的 Android 本地语音记账应用。语音识别、语义解析、账本存储全部在手机上完成，不依赖云端大模型。默认构建是几十 MB 的瘦身 APK，不含约 1.8GB 权重；首次使用时在 App 内从魔搭社区（ModelScope）下载 SenseVoice-Small INT8 与 MiniCPM5-2B Q4_K_M，支持断点续传。下载完成后记账 100% 离线。网络仅用于模型下载、可选的自定义模型替换，以及用户自行配置的 WebDAV 备份。
 
 ## 流水线
 
@@ -53,27 +53,32 @@ app/src/main/assets/bookkeeping.gbnf
 
 ## 用 Android Studio 构建
 
+默认打出瘦身 APK，无需提前下载 1.8GB 权重。
+
 1. 安装 Android Studio Ladybug 或更新版本，并安装 SDK 35、NDK、CMake。
-2. 拉取将打进 APK 的真实权重（Git 不保存约 1.8GB 二进制）：
+2. 打开本仓库根目录，等待 Gradle Sync。
+3. 连接真机（推荐 arm64），运行 `app`。
+4. 打开「设置 → 端侧 AI 模型」，从魔搭社区下载 SenseVoice 与 MiniCPM5-2B。下载完成后即可离线语音记账。
+
+命令行：
+
+```bash
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
+```
+
+Debug APK 输出：`app/build/outputs/apk/debug/app-debug.apk`
+
+如需打离线整包（把权重放进 APK assets），再执行：
 
 ```bash
 bash scripts/fetch_models.sh
 # 或
 ./gradlew fetchBundledModels
+./gradlew :app:assembleDebug
 ```
 
-3. 打开本仓库根目录，等待 Gradle Sync。
-4. 连接真机（推荐 arm64），运行 `app`。首次启动会显示「正在初始化离线模型...」，把 assets 解压到 `filesDir/models/`。
-
-命令行：
-
-```bash
-bash scripts/fetch_models.sh
-./gradlew assembleDebug
-./gradlew testDebugUnitTest
-```
-
-Debug APK 输出：`app/build/outputs/apk/debug/app-debug.apk`
+`scripts/fetch_models.sh` 默认从魔搭社区拉取单文件，失败时回退 Hugging Face / GitHub Releases。
 
 未安装 NDK 时，Gradle 会跳过 native 编译，应用仍可安装；此时 L2 走 Kotlin 侧降级（多笔短句拆分 + 手动确认）。安装 NDK 后会编译 `libyimi_llama.so` 桩库，保证 JNI 可加载。
 
@@ -106,7 +111,7 @@ CMake 检测到子模块后会自动：
 
 工程内置官方 Android AAR：`app/libs/sherpa-onnx-1.12.15.aar`（含 `libsherpa-onnx-jni.so` 与 Kotlin API）。若该文件缺失，可从 [sherpa-onnx v1.12.15](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.12.15) 重新下载。
 
-构建时若已运行 `scripts/fetch_models.sh`，下列文件会以 **不压缩** 方式打进 APK assets：
+默认瘦身包不会把下列文件打进 APK。若已运行 `scripts/fetch_models.sh` 打离线整包，它们会以 **不压缩** 方式进入 assets，首次启动再解压到 `filesDir/models/`：
 
 ```
 assets/models/asr/model.int8.onnx
@@ -114,52 +119,43 @@ assets/models/asr/tokens.txt
 assets/models/llm/MiniCPM5-2B-Q4_K_M.gguf
 ```
 
-首次启动解压到：
-
-```
-filesDir/models/asr/model.int8.onnx
-filesDir/models/asr/tokens.txt
-filesDir/models/llm/MiniCPM5-2B-Q4_K_M.gguf
-```
-
-已解压且大小匹配时会跳过。模型管理页对内置模型显示「已内置就绪」，并支持重新解压或自定义替换。若构建时未放入 assets，应用仍可启动，可用文本框输入记账语句。
+已解压且大小匹配时会跳过。模型页对内置模型显示「已内置就绪」。瘦身包则显示「未下载」，由用户在 App 内下载。未下载语音模型时，首页「按住说话」会提示并跳转下载页；文字记账的 L1 正则快路径在未下载 LLM 时仍然可用。
 
 如需升级 AAR：从 [sherpa-onnx Releases](https://github.com/k2-fsa/sherpa-onnx/releases) 下载新的 `sherpa-onnx-*.aar`，替换 `app/libs/` 中的文件，并同步修改 `SherpaOnnxAsrEngine` 所调用的 Kotlin API。
 
 ## 下载或 adb push 模型
 
-权重默认应通过 `scripts/fetch_models.sh` 放入 `app/src/main/assets/models/` 再打包。该目录已被 `.gitignore` 忽略，避免把大文件写入 Git 历史。
+默认流程是安装瘦身 APK 后，在 App 内从魔搭社区下载。`app/src/main/assets/models/` 已被 `.gitignore` 忽略，避免把大文件写入 Git 历史。
 
-### 应用内下载（可选，用于自定义替换）
+### 应用内下载（默认）
 
-打开「设置 → 模型管理」：
+打开「设置 → 端侧 AI 模型」：
 
 - SenseVoice-Small INT8（约 228MB）
 - MiniCPM5-2B (Q4_K_M)（约 1.56GB）
 
-支持进度、取消、删除与占用体积显示。
+支持一键下载全部、实时进度（已下载 / 总大小、百分比、速率）、暂停后续传、失败重试、删除重下。下载写入 `.part` 临时文件，校验大小与 SHA-256 后原子重命名。主源为魔搭社区，失败时自动切换 Hugging Face；SenseVoice 还可回退 GitHub Releases 压缩包。
 
-### 手动下载
-
-SenseVoice-Small：
+实测直连（HTTP 200，支持 `Range` / `Accept-Ranges: bytes`）：
 
 ```bash
-wget https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2
-tar xvf sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2
-```
-
-MiniCPM5-2B Q4_K_M（官方 OpenBMB，Apache 2.0，`LlamaForCausalLM`）：
-
-```bash
-wget https://huggingface.co/openbmb/MiniCPM5-2B-GGUF/resolve/main/MiniCPM5-2B-Q4_K_M.gguf
+# MiniCPM5-2B Q4_K_M，Content-Range 总大小 1561318368
 # SHA-256: ec2d5801640099e97d8d7e8003ad4d81f336e757811f03a26173dddf386602fd
+curl -I -L "https://www.modelscope.cn/models/OpenBMB/MiniCPM5-2B-GGUF/resolve/master/MiniCPM5-2B-Q4_K_M.gguf"
+
+# SenseVoice-Small INT8 单文件，避免手机端解压 tar.bz2
+curl -I -L "https://www.modelscope.cn/models/poloniumrock/SenseVoiceSmallOnnx/resolve/master/model.int8.onnx"
+curl -I -L "https://www.modelscope.cn/models/poloniumrock/SenseVoiceSmallOnnx/resolve/master/tokens.txt"
 ```
 
-中国大陆用户可改用 ModelScope 镜像：
+备用源：
 
 ```bash
-# https://www.modelscope.cn/models/OpenBMB/MiniCPM5-2B-GGUF
-wget https://www.modelscope.cn/models/OpenBMB/MiniCPM5-2B-GGUF/resolve/master/MiniCPM5-2B-Q4_K_M.gguf
+# MiniCPM Hugging Face
+wget https://huggingface.co/openbmb/MiniCPM5-2B-GGUF/resolve/main/MiniCPM5-2B-Q4_K_M.gguf
+
+# SenseVoice GitHub Releases 压缩包
+wget https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2
 ```
 
 ### adb push（推荐无网环境）
@@ -181,7 +177,7 @@ adb push MiniCPM5-2B-Q4_K_M.gguf /sdcard/Android/data/com.yimi.ledger/files/mode
 adb shell run-as com.yimi.ledger mkdir -p files/models/asr files/models/llm
 ```
 
-然后重启应用，在「模型管理」确认状态为已安装。
+然后重启应用，在「设置 → 端侧 AI 模型」确认状态为已就绪。
 
 ## 使用说明
 
@@ -192,6 +188,7 @@ adb shell run-as com.yimi.ledger mkdir -p files/models/asr files/models/llm
 5. 统计页查看分类环形图、收支趋势和排行。
 6. 设置中导出 UTF-8 BOM CSV（Excel 友好），或配置坚果云 WebDAV：`https://dav.jianguoyun.com/dav/`。
 7. 支付通知监听默认关闭；开启后需授予系统「通知使用权」，仅弹出确认，不会自动入账。
+8. 首次安装瘦身包后，先在「设置 → 端侧 AI 模型」从魔搭社区下载权重；下载完成后语音与解析都在本机完成。
 
 ## 单元测试覆盖
 
@@ -203,7 +200,9 @@ adb shell run-as com.yimi.ledger mkdir -p files/models/asr files/models/llm
 - `CsvExporter`
 - `PaymentNotificationParser`
 - `BundledModelInstaller`（内置资源检测、按大小跳过、尺寸变化后重新解压）
+- `ModelDownloader`（断点续传、主源失败切换备用源、SHA-256 校验、暂停保留 `.part`）
+- `ModelDownloadStatus`（未下载 / 下载中 / 暂停 / 失败 / 已就绪状态机）
 
 ## 隐私
 
-账本、录音与模型推理均在本机完成。WebDAV 仅在你填写服务器并主动备份/开启定期备份时才会联网。
+账本、录音与模型推理均在本机完成。模型下载仅在用户主动点击时访问魔搭社区或备用源。WebDAV 仅在你填写服务器并主动备份/开启定期备份时才会联网。

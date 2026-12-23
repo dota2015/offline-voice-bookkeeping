@@ -84,6 +84,9 @@ fun HomeScreen(
     homeViewModel: HomeViewModel,
     voiceViewModel: VoiceSessionViewModel,
     onRequestMic: () -> Unit,
+    asrReady: Boolean = true,
+    llmReady: Boolean = true,
+    onOpenModels: () -> Unit = {},
 ) {
     val home by homeViewModel.state.collectAsState()
     val voice by voiceViewModel.state.collectAsState()
@@ -93,6 +96,7 @@ fun HomeScreen(
     var typed by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
     var keyboardOpen by remember { mutableStateOf(false) }
+    var missingModelPrompt by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     Box(Modifier.fillMaxSize().background(Bg)) {
@@ -143,6 +147,24 @@ fun HomeScreen(
                 )
             }
             HeroCard(expense = home.expense, income = home.income)
+            if (!asrReady || !llmReady) {
+                Text(
+                    when {
+                        !asrReady && !llmReady -> "语音与大模型尚未下载。文字记账仍可用，点按下载后即可离线语音记账。"
+                        !asrReady -> "语音模型尚未下载。文字记账仍可用。"
+                        else -> "大模型尚未下载。简单语句仍可用本地规则记账。"
+                    },
+                    color = InkSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(SurfaceWhite)
+                        .border(1.dp, Hairline, RoundedCornerShape(12.dp))
+                        .clickable(onClick = onOpenModels)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+            }
             voice.asrHint?.let {
                 Text(it, color = InkSecondary, fontSize = 12.sp, maxLines = 2, modifier = Modifier.padding(top = 8.dp))
             }
@@ -191,9 +213,13 @@ fun HomeScreen(
                         .shadow(10.dp, RoundedCornerShape(999.dp), ambientColor = Color(0x22111827), spotColor = Color(0x33111827))
                         .clip(RoundedCornerShape(999.dp))
                         .background(Ink)
-                        .pointerInput(Unit) {
+                        .pointerInput(asrReady) {
                             detectTapGestures(
                                 onPress = {
+                                    if (!asrReady) {
+                                        missingModelPrompt = true
+                                        return@detectTapGestures
+                                    }
                                     onRequestMic()
                                     voiceViewModel.onPressStart(context)
                                     tryAwaitRelease()
@@ -225,6 +251,29 @@ fun HomeScreen(
                 Text(it, color = ExpenseRed, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             }
         }
+    }
+
+    if (missingModelPrompt) {
+        AlertDialog(
+            onDismissRequest = { missingModelPrompt = false },
+            title = { Text("需要下载端侧模型", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "语音记账需要先下载 SenseVoice 模型。可从魔搭社区在线下载，完成后即可离线使用。文字记账现在就能用。",
+                    color = InkSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    missingModelPrompt = false
+                    onOpenModels()
+                }) { Text("去下载", color = Ink, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { missingModelPrompt = false }) { Text("稍后", color = InkSecondary) }
+            },
+            containerColor = SurfaceWhite,
+        )
     }
 
     if (keyboardOpen) {

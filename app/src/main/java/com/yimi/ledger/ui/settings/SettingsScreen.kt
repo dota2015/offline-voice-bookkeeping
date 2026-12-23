@@ -108,8 +108,8 @@ fun SettingsScreen(onOpenModels: () -> Unit) {
                     subtitle = state.spec.approxSizeLabel,
                     trailing = {
                         StatusPill(
-                            state.statusLabel.ifBlank { if (state.installed) "已安装" else "未安装" },
-                            ready = state.statusLabel == "已内置就绪",
+                            state.statusLabel.ifBlank { if (state.installed) "已就绪" else "未下载" },
+                            ready = state.installed || state.statusLabel == "已内置就绪" || state.statusLabel == "已就绪",
                         )
                     },
                 )
@@ -117,7 +117,8 @@ fun SettingsScreen(onOpenModels: () -> Unit) {
             }
             HairlineDivider()
             SettingsRow(
-                title = "管理与重新解压",
+                title = "下载与管理",
+                subtitle = "下载源：魔搭社区 (ModelScope)",
                 showChevron = true,
                 onClick = onOpenModels,
             )
