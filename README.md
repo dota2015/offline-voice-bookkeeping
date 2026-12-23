@@ -69,6 +69,17 @@ app/src/main/assets/bookkeeping.gbnf
 
 Debug APK 输出：`app/build/outputs/apk/debug/app-debug.apk`
 
+也可直接从 [GitHub Releases](https://github.com/dota2015/offline-voice-bookkeeping/releases) 下载已编译的瘦身 APK（约 60 MB，不含模型权重）。安装后在 App 内从魔搭社区下载 SenseVoice 与 MiniCPM5-2B。
+
+发布新版本时打 tag 并推送，GitHub Actions 会自动测试、编译并把 APK 发到 Releases：
+
+```bash
+git tag -a v1.0.1 -m "v1.0.1"
+git push origin v1.0.1
+```
+
+也可在仓库 Actions 页面手动运行 `Release APK`，输入版本号并选择是否发布。
+
 如需打离线整包（把权重放进 APK assets），再执行：
 
 ```bash

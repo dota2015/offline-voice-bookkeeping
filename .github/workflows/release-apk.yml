@@ -1,0 +1,142 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版本号，例如 v1.0.0。留空则仅构建，不发布。"
+        required: false
+        default: ""
+      publish_release:
+        description: "手动构建时是否发布到 GitHub Releases"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK 35, NDK 27 and CMake 3.22.1
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [[ -z "${SDKMANAGER}" ]]; then
+            SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          yes | "${SDKMANAGER}" --licenses >/dev/null || true
+          "${SDKMANAGER}" --install \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "platform-tools" \
+            "ndk;27.0.12077973" \
+            "cmake;3.22.1"
+          echo "sdk.dir=${SDK_ROOT}" > local.properties
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          test -d "${SDK_ROOT}/ndk/27.0.12077973"
+          test -x "${SDK_ROOT}/cmake/3.22.1/bin/cmake"
+          java -version
+          "${SDKMANAGER}" --list_installed | sed -n '1,80p'
+
+      - name: Prepare unit-test screenshot directory
+        run: mkdir -p /opt/cursor/artifacts
+
+      - name: Test and assemble debug APK
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --stacktrace
+
+      - name: Verify libyimi_llama.so is packaged
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          unzip -l "$APK" | grep -E "lib/.*/libyimi_llama.so"
+          ls -lh "$APK"
+
+      - name: Resolve artifact label
+        id: meta
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          INPUT_PUBLISH: ${{ github.event.inputs.publish_release }}
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            LABEL="${GITHUB_REF_NAME}"
+            PUBLISH="true"
+          elif [[ -n "${INPUT_VERSION}" ]]; then
+            LABEL="${INPUT_VERSION}"
+            if [[ "${INPUT_PUBLISH}" == "true" ]]; then
+              PUBLISH="true"
+            else
+              PUBLISH="false"
+            fi
+          else
+            LABEL="${GITHUB_SHA::7}"
+            PUBLISH="false"
+          fi
+          echo "label=${LABEL}" >> "$GITHUB_OUTPUT"
+          echo "publish=${PUBLISH}" >> "$GITHUB_OUTPUT"
+          echo "Artifact label: ${LABEL}; publish=${PUBLISH}"
+
+      - name: Rename APK and write SHA-256
+        run: |
+          mkdir -p dist
+          LABEL="${{ steps.meta.outputs.label }}"
+          OUT="dist/offline-voice-bookkeeping-${LABEL}-debug.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$OUT"
+          sha256sum "$OUT" | awk '{print $1 "  " $2}' > "${OUT}.sha256"
+          ls -lh dist
+          cat "${OUT}.sha256"
+
+      - name: Upload Actions artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-voice-bookkeeping-${{ steps.meta.outputs.label }}-debug
+          path: |
+            dist/*.apk
+            dist/*.sha256
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.publish == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.label }}
+          name: ${{ steps.meta.outputs.label }}
+          files: |
+            dist/*.apk
+            dist/*.sha256
+          body: |
+            ## 一米记账 ${{ steps.meta.outputs.label }}
+
+            这是可直接安装的 **Debug 瘦身 APK**，体积大约 60 MB，不含约 1.8GB 端侧模型权重。
+
+            ### 安装后怎么用
+            1. 下载下方 `offline-voice-bookkeeping-${{ steps.meta.outputs.label }}-debug.apk` 并安装。
+            2. 打开「设置 → 端侧 AI 模型」，从魔搭社区（ModelScope）在线下载 SenseVoice-Small INT8 与 MiniCPM5-2B Q4_K_M，支持断点续传。
+            3. 模型就绪后，语音识别、语义解析和账本都在手机本地完成，记账过程 100% 离线。
+
+            ### 校验
+            同一 Release 附带 `.sha256` 文件，可用 `sha256sum -c` 核对安装包。
+
+            本版本为零注册、零登录、本地 Room SQLite 离线运行。
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
