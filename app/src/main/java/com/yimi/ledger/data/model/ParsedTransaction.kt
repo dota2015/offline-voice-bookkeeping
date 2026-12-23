@@ -43,6 +43,9 @@ data class ParseOutcome(
     val engine: String,
     val fallbackReason: String? = null,
     val detail: String? = null,
+    val rawModelOutput: String? = null,
+    val loadMs: Long? = null,
+    val inferMs: Long? = null,
 ) {
     val success: Boolean get() = items.isNotEmpty()
 }

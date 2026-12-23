@@ -17,11 +17,16 @@ class ParsePipeline(
 ) {
     fun llmReady(): Boolean = llmModelFile() != null
 
-    suspend fun parse(text: String, today: LocalDate = LocalDate.now()): ParseOutcome {
+    suspend fun parse(
+        text: String,
+        today: LocalDate = LocalDate.now(),
+        onStage: (String) -> Unit = {},
+    ): ParseOutcome {
         val cleaned = text.trim()
         if (cleaned.isBlank()) {
             return ParseOutcome(emptyList(), cleaned, engine = "none", fallbackReason = "empty")
         }
+        onStage("检查模型文件")
         val model = llmModelFile()
         if (model == null) {
             return ParseOutcome(
@@ -53,7 +58,7 @@ class ParsePipeline(
                 detail = detail,
             )
         }
-        val parsed = runCatching { l2.parse(cleaned, model.absolutePath, today) }
+        val parsed = runCatching { l2.parseDetailed(cleaned, model.absolutePath, today, onStage) }
         lifecycle.scheduleIdleUnload()
         val error = parsed.exceptionOrNull()
         if (error != null) {
@@ -64,11 +69,20 @@ class ParsePipeline(
                 engine = "none",
                 fallbackReason = if (loadFailed) "llm-load-failed" else "llm-error",
                 detail = error.message,
+                rawModelOutput = (llama as? LlamaBridge)?.lastRawOutput,
             )
         }
-        val items = parsed.getOrDefault(emptyList()).map { AccountResolver.resolve(cleaned, it) }
+        val detailed = parsed.getOrThrow()
+        val items = detailed.items.map { AccountResolver.resolve(cleaned, it) }
         return if (items.isNotEmpty()) {
-            ParseOutcome(items, cleaned, engine = "MiniCPM5-2B")
+            ParseOutcome(
+                items = items,
+                rawText = cleaned,
+                engine = "MiniCPM5-2B",
+                rawModelOutput = detailed.rawOutput,
+                loadMs = detailed.loadMs,
+                inferMs = detailed.inferMs,
+            )
         } else {
             ParseOutcome(
                 items = emptyList(),
@@ -76,6 +90,9 @@ class ParsePipeline(
                 engine = "none",
                 fallbackReason = "llm-empty",
                 detail = (llama as? LlamaBridge)?.lastError,
+                rawModelOutput = detailed.rawOutput,
+                loadMs = detailed.loadMs,
+                inferMs = detailed.inferMs,
             )
         }
     }
@@ -90,7 +107,6 @@ class ParsePipeline(
         val model = llmModelFile() ?: return
         if (!llama.isNativeAvailable) return
         runCatching { lifecycle.preload(model.absolutePath) }
-            .onFailure { /* surfaced later by parse() / self-test */ }
     }
 
     fun scheduleUnload() = lifecycle.scheduleIdleUnload()

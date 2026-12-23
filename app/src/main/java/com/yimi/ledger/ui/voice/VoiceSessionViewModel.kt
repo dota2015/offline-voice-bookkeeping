@@ -146,7 +146,15 @@ class VoiceSessionViewModel(
                 rawText = text,
                 needsModelDownload = false,
             )
+            val parseStarted = System.currentTimeMillis()
             val outcome: ParseOutcome = container.pipeline.parse(text)
+            if (outcome.items.isEmpty()) {
+                com.yimi.ledger.diag.DiagnosticLog.recordParse(
+                    "语音/文字解析失败",
+                    outcome,
+                    System.currentTimeMillis() - parseStarted,
+                )
+            }
             if (outcome.fallbackReason == "llm-missing" || outcome.fallbackReason == "gguf-invalid") {
                 _state.value = _state.value.copy(
                     phase = VoicePhase.ERROR,

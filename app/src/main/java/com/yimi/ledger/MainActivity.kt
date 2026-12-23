@@ -135,6 +135,10 @@ class MainActivity : ComponentActivity() {
                             Overlay.MODELS -> ModelsScreen(
                                 manager = container.modelManager,
                                 onBack = { overlay = null },
+                                onOpenDiagnostics = { overlay = Overlay.DIAGNOSTICS },
+                            )
+                            Overlay.DIAGNOSTICS -> com.yimi.ledger.ui.diag.DiagnosticsScreen(
+                                onBack = { overlay = Overlay.MODELS },
                             )
                             Overlay.BUDGET -> BudgetScreen(onBack = { overlay = null })
                             Overlay.CATEGORY -> CategoryScreen(onBack = { overlay = null })
@@ -161,6 +165,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenRecurring = { overlay = Overlay.RECURRING },
                                     onOpenCurrency = { overlay = Overlay.CURRENCY },
                                     onOpenLedgers = { overlay = Overlay.LEDGERS },
+                                    onOpenDiagnostics = { overlay = Overlay.DIAGNOSTICS },
                                 )
                             }
                         }
@@ -200,7 +205,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Tab { HOME, STATS, ASSETS, SETTINGS }
-private enum class Overlay { MODELS, BUDGET, CATEGORY, RECURRING, CURRENCY, LEDGERS }
+private enum class Overlay { MODELS, DIAGNOSTICS, BUDGET, CATEGORY, RECURRING, CURRENCY, LEDGERS }
 
 @Suppress("UNUSED")
 private fun unusedFactory(): ViewModelProvider.Factory? = null

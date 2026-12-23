@@ -3,6 +3,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -310,7 +311,12 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeGenerate(
     std::string output;
     const int limit = max_tokens > 0 ? max_tokens : 256;
     int n_pos = n_prompt;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(90);
     for (int i = 0; i < limit; ++i) {
+        if (std::chrono::steady_clock::now() > deadline) {
+            set_error("推理超时（超过 90 秒）");
+            break;
+        }
         llama_token token = llama_sampler_sample(handle->sampler, handle->ctx, -1);
         llama_sampler_accept(handle->sampler, token);
         if (llama_vocab_is_eog(vocab, token)) {

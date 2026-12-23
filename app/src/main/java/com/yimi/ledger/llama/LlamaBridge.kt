@@ -16,6 +16,18 @@ class LlamaBridge : LlamaEngine {
     var lastError: String = ""
         private set
 
+    @Volatile
+    var lastRawOutput: String = ""
+        private set
+
+    @Volatile
+    var lastLoadMs: Long = 0L
+        private set
+
+    @Volatile
+    var lastInferMs: Long = 0L
+        private set
+
     override val isNativeAvailable: Boolean
         get() = nativeReady && nativeIsAvailable()
 
@@ -33,7 +45,9 @@ class LlamaBridge : LlamaEngine {
             }
             if (handle != 0L) return@withLock
             val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
+            val started = System.currentTimeMillis()
             val ptr = nativeLoadModel(modelPath, 2048, threads)
+            lastLoadMs = System.currentTimeMillis() - started
             if (ptr == 0L) {
                 lastError = nativeLastError().ifBlank { "无法加载 GGUF 模型: $modelPath" }
                 throw IllegalStateException(lastError)
@@ -50,7 +64,10 @@ class LlamaBridge : LlamaEngine {
                     lastError = "模型尚未加载"
                     throw IllegalStateException(lastError)
                 }
+                val started = System.currentTimeMillis()
                 val output = nativeGenerate(handle, prompt, grammar, maxTokens)
+                lastInferMs = System.currentTimeMillis() - started
+                lastRawOutput = output
                 val nativeError = nativeLastError()
                 if (output.isBlank()) {
                     lastError = nativeError.ifBlank { "模型没有生成有效内容" }
@@ -65,11 +82,33 @@ class LlamaBridge : LlamaEngine {
         }
 
     override fun release() {
+        // Native generate/load hold g_mutex; release waits for that lock inside JNI.
         val ptr = handle
         handle = 0L
         if (ptr != 0L && nativeReady) {
             nativeRelease(ptr)
         }
+    }
+
+    fun nativeLibraryReport(context: android.content.Context): String {
+        val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+        val so = java.io.File(context.applicationInfo.nativeLibraryDir, "libyimi_llama.so")
+        val bytes = if (so.exists()) so.readBytes() else ByteArray(0)
+        val stub = bytes.toString(Charsets.ISO_8859_1).contains("llama.cpp stub")
+        return buildString {
+            appendLine("nativeReady=$nativeReady")
+            appendLine("nativeAvailable=$isNativeAvailable")
+            appendLine("nativeLoadError=${nativeLoadError ?: "none"}")
+            appendLine("abi=$abi")
+            appendLine("libPath=${so.absolutePath}")
+            appendLine("libExists=${so.exists()}")
+            appendLine("libSize=${so.length()}")
+            appendLine("libStub=$stub")
+            appendLine("loaded=${isLoaded()}")
+            appendLine("lastLoadMs=$lastLoadMs")
+            appendLine("lastInferMs=$lastInferMs")
+            appendLine("lastError=${lastError.ifBlank { "none" }}")
+        }.trimEnd()
     }
 
     private external fun nativeIsAvailable(): Boolean

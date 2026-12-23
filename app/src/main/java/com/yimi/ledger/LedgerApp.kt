@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.os.Build
 import com.yimi.ledger.backup.BackupScheduler
 import com.yimi.ledger.di.AppContainer
+import com.yimi.ledger.diag.DiagnosticLog
 import com.yimi.ledger.models.ModelPaths
 import kotlinx.coroutines.launch
 
@@ -16,6 +17,7 @@ class LedgerApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        DiagnosticLog.init(this)
         container = AppContainer(this)
         ModelPaths.importFromExternalIfNeeded(this)
         container.modelManager.refresh()

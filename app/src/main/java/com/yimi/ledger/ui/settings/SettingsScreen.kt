@@ -77,6 +77,7 @@ fun SettingsScreen(
     onOpenRecurring: () -> Unit = {},
     onOpenCurrency: () -> Unit = {},
     onOpenLedgers: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as LedgerApp
@@ -156,6 +157,13 @@ fun SettingsScreen(
                 subtitle = "加载 MiniCPM5-2B，解析「今天吃饭35。」并显示耗时",
                 showChevron = true,
                 onClick = onOpenModels,
+            )
+            HairlineDivider()
+            SettingsRow(
+                title = "诊断日志",
+                subtitle = "查看、复制或分享本机推理日志，不会上传",
+                showChevron = true,
+                onClick = onOpenDiagnostics,
             )
         }
 
