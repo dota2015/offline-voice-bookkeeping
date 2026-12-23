@@ -213,9 +213,9 @@ fun HomeScreen(
             if (!asrReady || !llmReady) {
                 Text(
                     when {
-                        !asrReady && !llmReady -> "语音与大模型尚未下载。文字记账仍可用，点按下载后即可离线语音记账。"
-                        !asrReady -> "语音模型尚未下载。文字记账仍可用。"
-                        else -> "大模型尚未下载。简单语句仍可用本地规则记账。"
+                        !asrReady && !llmReady -> "语音与大模型尚未下载。可先手动填表记账，点按前往下载。"
+                        !asrReady -> "语音模型尚未下载。手动填表记账仍可用。"
+                        else -> "MiniCPM5-2B 尚未下载。自然语言解析需先下载模型，手动填表记账仍可用。"
                     },
                     color = InkSecondary,
                     fontSize = 12.sp,
@@ -276,10 +276,10 @@ fun HomeScreen(
                         .shadow(10.dp, RoundedCornerShape(999.dp), ambientColor = Color(0x22111827), spotColor = Color(0x33111827))
                         .clip(RoundedCornerShape(999.dp))
                         .background(Ink)
-                        .pointerInput(asrReady) {
+                        .pointerInput(asrReady, llmReady) {
                             detectTapGestures(
                                 onPress = {
-                                    if (!asrReady) {
+                                    if (!asrReady || !llmReady) {
                                         missingModelPrompt = true
                                         return@detectTapGestures
                                     }
@@ -304,7 +304,9 @@ fun HomeScreen(
                         .clip(CircleShape)
                         .background(SurfaceWhite)
                         .border(1.dp, Hairline, CircleShape)
-                        .clickable { keyboardOpen = true },
+                        .clickable {
+                            if (!llmReady) missingModelPrompt = true else keyboardOpen = true
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Outlined.Keyboard, contentDescription = "文字记账", tint = Ink)
@@ -316,24 +318,38 @@ fun HomeScreen(
         }
     }
 
-    if (missingModelPrompt) {
+    if (missingModelPrompt || voice.needsModelDownload) {
         AlertDialog(
-            onDismissRequest = { missingModelPrompt = false },
+            onDismissRequest = {
+                missingModelPrompt = false
+                voiceViewModel.clearModelPrompt()
+            },
             title = { Text("需要下载端侧模型", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "语音记账需要先下载 SenseVoice 模型。可从魔搭社区在线下载，完成后即可离线使用。文字记账现在就能用。",
+                    "语音和自然语言解析需要先下载 SenseVoice 与 MiniCPM5-2B。可从魔搭社区在线下载。手动填表记账现在就能用。",
                     color = InkSecondary,
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     missingModelPrompt = false
+                    voiceViewModel.clearModelPrompt()
                     onOpenModels()
                 }) { Text("去下载", color = Ink, fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = {
-                TextButton(onClick = { missingModelPrompt = false }) { Text("稍后", color = InkSecondary) }
+                Row {
+                    TextButton(onClick = {
+                        missingModelPrompt = false
+                        voiceViewModel.clearModelPrompt()
+                        voiceViewModel.openManualForm()
+                    }) { Text("手动记账", color = Ink) }
+                    TextButton(onClick = {
+                        missingModelPrompt = false
+                        voiceViewModel.clearModelPrompt()
+                    }) { Text("稍后", color = InkSecondary) }
+                }
             },
             containerColor = SurfaceWhite,
         )

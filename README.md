@@ -11,9 +11,7 @@
         ↓
 [端侧 ASR: Sherpa-ONNX + SenseVoice-Small INT8]
         ↓
-[L1 快速通道: 本地正则引擎]
-        ↓ 复杂句 / 多笔账回退
-[L2 语义大脑: llama.cpp + MiniCPM5-2B Q4_K_M + ChatML（关闭思考）+ 日期对照表 + GBNF JSON]
+[端侧语义解析: llama.cpp + MiniCPM5-2B Q4_K_M + ChatML（关闭思考）+ 日期对照表 + GBNF JSON]
         ↓
 [半屏确认单]
         ↓
@@ -22,7 +20,7 @@
 [时间线 / 统计图 / CSV 导出 / WebDAV 备份]
 ```
 
-简单口语（如「午饭 25」「昨天买咖啡18.5」）走 L1，毫秒级出结果。多笔或复杂句子走 L2。若尚未接入 `llama.cpp` 或未下载 GGUF，多笔短句会尝试按逗号拆分后再走 L1，保证「昨天打车25，今天买咖啡18」仍可手工确认入账。
+语音识别后的自然语言，以及键盘输入的记账语句，全部交给端侧 MiniCPM5-2B 按 GBNF 约束解析。日期对照表只作为提示词上下文，不再用本地正则抢答或兜底。若尚未下载 MiniCPM5-2B，会提示前往「设置 → 端侧 AI 模型」下载；手动填表记账不受影响。
 
 ## 工程结构
 
@@ -30,7 +28,7 @@
 app/src/main/java/com/yimi/ledger/
   audio/          AudioRecord 采集与振幅流
   asr/            AsrEngine + SherpaOnnxAsrEngine
-  nlp/            L1 正则、L2 提示词、GBNF、JSON 解析、日期对照表
+  nlp/            MiniCPM 提示词、GBNF、JSON 解析、日期对照表、账户识别
   llama/          LlamaBridge JNI + 30 秒空闲卸载
   models/         模型下载 / 删除 / 体积展示
   data/           Room、分类、设置
@@ -130,7 +128,7 @@ assets/models/asr/tokens.txt
 assets/models/llm/MiniCPM5-2B-Q4_K_M.gguf
 ```
 
-已解压且大小匹配时会跳过。模型页对内置模型显示「已内置就绪」。瘦身包则显示「未下载」，由用户在 App 内下载。未下载语音模型时，首页「按住说话」会提示并跳转下载页；文字记账的 L1 正则快路径在未下载 LLM 时仍然可用。
+已解压且大小匹配时会跳过。模型页对内置模型显示「已内置就绪」。瘦身包则显示「未下载」，由用户在 App 内下载。未下载 SenseVoice 或 MiniCPM5-2B 时，语音和自然语言解析会提示并跳转下载页；手动填表记账仍可用。
 
 如需升级 AAR：从 [sherpa-onnx Releases](https://github.com/k2-fsa/sherpa-onnx/releases) 下载新的 `sherpa-onnx-*.aar`，替换 `app/libs/` 中的文件，并同步修改 `SherpaOnnxAsrEngine` 所调用的 Kotlin API。
 
@@ -204,9 +202,11 @@ adb shell run-as com.yimi.ledger mkdir -p files/models/asr files/models/llm
 ## 单元测试覆盖
 
 - `DateReferenceBuilder`
-- `L1RegexParser`（单笔、相对日期、小数、收支、回退）
 - `TransactionJsonParser`（多笔 JSON、残缺恢复、剥离 `<think>`）
 - `BookkeepingPrompt`（ChatML + 关闭思考模式）
+- `GbnfGrammar`（约束 MiniCPM 只输出记账 JSON）
+- `AccountResolver`（口述账户与转账识别）
+- `DateReferenceBuilder`（今天/昨天/上周等日期对照表）
 - `ModelLifecycleManager`（预加载 + 30 秒卸载）
 - `CsvExporter`
 - `PaymentNotificationParser`

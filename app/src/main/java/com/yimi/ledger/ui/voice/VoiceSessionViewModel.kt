@@ -31,6 +31,7 @@ data class VoiceUiState(
     val drafts: List<ParsedTransaction> = emptyList(),
     val error: String? = null,
     val asrHint: String? = null,
+    val needsModelDownload: Boolean = false,
 )
 
 class VoiceSessionViewModel(
@@ -64,12 +65,13 @@ class VoiceSessionViewModel(
     }
 
     fun onPressStart(context: Context) {
-        if (!container.modelManager.asrReady()) {
+        if (!container.modelManager.asrReady() || !container.modelManager.llmReady()) {
             _state.value = _state.value.copy(
                 phase = VoicePhase.ERROR,
-                error = "请先下载语音模型",
+                error = "请先下载端侧模型",
                 statusText = "模型未就绪",
-                asrHint = "请先下载语音模型",
+                asrHint = "请先下载端侧模型",
+                needsModelDownload = true,
             )
             return
         }
@@ -128,12 +130,32 @@ class VoiceSessionViewModel(
 
     fun parseText(text: String) {
         viewModelScope.launch {
+            if (!container.modelManager.llmReady()) {
+                _state.value = _state.value.copy(
+                    phase = VoicePhase.ERROR,
+                    statusText = "模型未就绪",
+                    error = "请先下载 MiniCPM5-2B",
+                    needsModelDownload = true,
+                    rawText = text,
+                )
+                return@launch
+            }
             _state.value = _state.value.copy(
                 phase = VoicePhase.PARSING,
                 statusText = "解析中",
                 rawText = text,
+                needsModelDownload = false,
             )
             val outcome: ParseOutcome = container.pipeline.parse(text)
+            if (outcome.fallbackReason == "llm-missing") {
+                _state.value = _state.value.copy(
+                    phase = VoicePhase.ERROR,
+                    statusText = "模型未就绪",
+                    error = "请先下载 MiniCPM5-2B",
+                    needsModelDownload = true,
+                )
+                return@launch
+            }
             if (outcome.items.isEmpty()) {
                 _state.value = _state.value.copy(
                     phase = VoicePhase.CONFIRM,
@@ -164,8 +186,31 @@ class VoiceSessionViewModel(
         _state.value = _state.value.copy(drafts = items)
     }
 
+    fun openManualForm() {
+        _state.value = _state.value.copy(
+            phase = VoicePhase.CONFIRM,
+            statusText = "手动记账",
+            error = null,
+            needsModelDownload = false,
+            rawText = "",
+            drafts = listOf(
+                ParsedTransaction(
+                    amount = 0.0,
+                    type = "expense",
+                    category = "其他",
+                    date = java.time.LocalDate.now().toString(),
+                    note = "",
+                ),
+            ),
+        )
+    }
+
+    fun clearModelPrompt() {
+        _state.value = _state.value.copy(needsModelDownload = false, error = null, phase = VoicePhase.IDLE, statusText = "按住说话")
+    }
+
     fun dismissConfirm() {
-        _state.value = _state.value.copy(phase = VoicePhase.IDLE, statusText = "按住说话", drafts = emptyList())
+        _state.value = _state.value.copy(phase = VoicePhase.IDLE, statusText = "按住说话", drafts = emptyList(), needsModelDownload = false)
         container.pipeline.scheduleUnload()
     }
 

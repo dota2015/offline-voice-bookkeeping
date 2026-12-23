@@ -13,7 +13,6 @@ import com.yimi.ledger.llama.ModelLifecycleManager
 import com.yimi.ledger.models.ModelManager
 import com.yimi.ledger.models.ModelPaths
 import com.yimi.ledger.nlp.DateReferenceBuilder
-import com.yimi.ledger.nlp.L1RegexParser
 import com.yimi.ledger.nlp.L2SemanticParser
 import com.yimi.ledger.nlp.ParsePipeline
 import kotlinx.coroutines.CoroutineScope
@@ -38,7 +37,6 @@ class AppContainer(context: Context) {
     val lifecycle = ModelLifecycleManager(llama, appScope)
     val dates = DateReferenceBuilder()
     val pipeline = ParsePipeline(
-        l1 = L1RegexParser(dates),
         l2 = L2SemanticParser(lifecycle, dates = dates),
         lifecycle = lifecycle,
         llama = llama,

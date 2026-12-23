@@ -15,9 +15,8 @@ import com.yimi.ledger.data.db.RecurringFrequency
 import com.yimi.ledger.data.db.RecurringKind
 import com.yimi.ledger.data.db.RecurringRuleEntity
 import com.yimi.ledger.data.db.TransactionEntity
+import com.yimi.ledger.data.model.ParsedTransaction
 import com.yimi.ledger.nlp.AccountResolver
-import com.yimi.ledger.nlp.L1RegexParser
-import com.yimi.ledger.nlp.L1Result
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -86,14 +85,15 @@ class LedgerCoreTest {
 
     @Test
     fun voiceRecognizesAccountsAndTransfers() {
-        val parser = L1RegexParser()
-        val today = LocalDate.of(2026, 12, 23)
-        val wechat = (parser.parse("微信花了25", today) as L1Result.Hit).items.single()
+        val wechat = AccountResolver.resolve(
+            "微信花了25",
+            ParsedTransaction(25.0, "expense", "餐饮", "2026-12-23", "花了"),
+        )
         assertEquals("微信", wechat.account)
         assertEquals(25.0, wechat.amount, 0.001)
         val transfer = AccountResolver.resolve(
             "支付宝转银行卡 500",
-            (parser.parse("支付宝转银行卡 500", today) as L1Result.Hit).items.single(),
+            ParsedTransaction(500.0, "expense", "其他", "2026-12-23", "转账"),
         )
         assertEquals("transfer", transfer.type)
         assertEquals("支付宝", transfer.account)
