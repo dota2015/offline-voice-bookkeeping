@@ -20,9 +20,10 @@ class TransactionJsonParser(
     }
 
     fun parse(raw: String, today: LocalDate = LocalDate.now()): List<ParsedTransaction> {
-        val payload = extractJson(raw) ?: return recover(raw, today)
+        val cleaned = stripThinkBlocks(raw)
+        val payload = extractJson(cleaned) ?: return recover(cleaned, today)
         val parsed = runCatching { json.parseToJsonElement(payload) }.getOrNull()
-            ?: return recover(raw, today)
+            ?: return recover(cleaned, today)
 
         val objects = when (parsed) {
             is JsonArray -> parsed.mapNotNull { it as? JsonObject }
@@ -30,7 +31,7 @@ class TransactionJsonParser(
             else -> emptyList()
         }
         val items = objects.mapNotNull { toTransaction(it, today) }
-        return items.ifEmpty { recover(raw, today) }
+        return items.ifEmpty { recover(cleaned, today) }
     }
 
     private fun toTransaction(obj: JsonObject, today: LocalDate): ParsedTransaction? {
@@ -69,6 +70,14 @@ class TransactionJsonParser(
             .format(DateReferenceBuilder.ISO)
     }
 
+    fun stripThinkBlocks(raw: String): String {
+        return raw
+            .replace(THINK_BLOCK, "")
+            .replace("<|im_start|>", "")
+            .replace("<|im_end|>", "")
+            .trim()
+    }
+
     fun extractJson(raw: String): String? {
         val trimmed = raw.trim()
             .removePrefix("```json")
@@ -105,5 +114,6 @@ class TransactionJsonParser(
     companion object {
         private val OBJECT_REGEX = Regex("""\{[^{}]*\}""")
         private val AMOUNT_IN_TEXT = Regex("""\d+(?:\.\d+)?""")
+        private val THINK_BLOCK = Regex("""<think>[\s\S]*?</think>""", RegexOption.IGNORE_CASE)
     }
 }

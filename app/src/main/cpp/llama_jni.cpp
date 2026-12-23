@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <android/log.h>
+#include <cstring>
 #include <string>
 #include <vector>
 #include <mutex>
@@ -89,7 +90,14 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeLoadModel(
     auto * handle = new LlamaHandle();
     handle->model = model;
     handle->ctx = ctx;
-    LOGI("model loaded, n_ctx=%d threads=%d", ctx_params.n_ctx, ctx_params.n_threads);
+    char arch[128] = {0};
+    char name[128] = {0};
+    llama_model_meta_val_str(model, "general.architecture", arch, sizeof(arch));
+    llama_model_meta_val_str(model, "general.name", name, sizeof(name));
+    LOGI("model loaded, arch=%s name=%s n_ctx=%d threads=%d", arch, name, ctx_params.n_ctx, ctx_params.n_threads);
+    if (std::strcmp(arch, "llama") != 0) {
+        LOGI("unexpected GGUF architecture '%s'; MiniCPM5-2B should report llama / LlamaForCausalLM", arch);
+    }
     return reinterpret_cast<jlong>(handle);
 #else
     (void) env;
@@ -124,9 +132,12 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeGenerate(
     sparams.no_perf = true;
     handle->sampler = llama_sampler_chain_init(sparams);
     if (!grammar_utf8.empty()) {
-        llama_sampler_chain_add(
-                handle->sampler,
-                llama_sampler_init_grammar(vocab, grammar_utf8.c_str(), "root"));
+        llama_sampler * grammar = llama_sampler_init_grammar(vocab, grammar_utf8.c_str(), "root");
+        if (!grammar) {
+            LOGE("failed to parse GBNF grammar");
+        } else {
+            llama_sampler_chain_add(handle->sampler, grammar);
+        }
     }
     llama_sampler_chain_add(handle->sampler, llama_sampler_init_greedy());
 

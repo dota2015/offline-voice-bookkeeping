@@ -13,9 +13,9 @@ object ModelPaths {
     fun llmModel(context: Context): File? {
         val dir = llmDir(context)
         val preferred = listOf(
+            "MiniCPM5-2B-Q4_K_M.gguf",
             "qwen2.5-1.5b-instruct-q4_k_m.gguf",
             "qwen2.5-3b-instruct-q4_k_m.gguf",
-            "qwen3-1.5b-instruct-q4_k_m.gguf",
         )
         preferred.map { File(dir, it) }.firstOrNull { it.exists() && it.length() > 0 }?.let { return it }
         return dir.listFiles()?.firstOrNull { it.extension.equals("gguf", true) && it.length() > 0 }

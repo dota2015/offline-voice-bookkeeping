@@ -80,4 +80,18 @@ class TransactionJsonParserTest {
     fun emptyOnGarbage() {
         assertTrue(parser.parse("完全不是 JSON", today).isEmpty())
     }
+
+    @Test
+    fun stripsThinkBlocksBeforeParsing() {
+        val raw = """
+            <think>
+            先分析金额和分类
+            </think>
+            [{"amount":25,"type":"expense","category":"交通","date":"2026-12-22","note":"打车"}]
+        """.trimIndent()
+        val items = parser.parse(raw, today)
+        assertEquals(1, items.size)
+        assertEquals(25.0, items[0].amount, 0.0001)
+        assertEquals("打车", items[0].note)
+    }
 }

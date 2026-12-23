@@ -82,8 +82,8 @@ class BundledModelInstaller(
             BundledAssetSpec("models/asr/model.int8.onnx", "models/asr/model.int8.onnx"),
             BundledAssetSpec("models/asr/tokens.txt", "models/asr/tokens.txt"),
             BundledAssetSpec(
-                "models/llm/qwen2.5-1.5b-instruct-q4_k_m.gguf",
-                "models/llm/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+                "models/llm/MiniCPM5-2B-Q4_K_M.gguf",
+                "models/llm/MiniCPM5-2B-Q4_K_M.gguf",
             ),
         )
     }

@@ -41,7 +41,7 @@ fun ModelsScreen(manager: ModelManager) {
         Text("模型管理", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text(
             if (manager.bundledPresent()) {
-                "SenseVoice 与 Qwen2.5 1.5B 已打包进 APK。首次启动会解压到 filesDir/models/，之后可直接离线使用。仍可重新解压，或用自定义文件替换。"
+                "SenseVoice 与 MiniCPM5-2B (Q4_K_M) 已打包进 APK。首次启动会解压到 filesDir/models/，之后可直接离线使用。仍可重新解压，或用自定义文件替换。"
             } else {
                 "当前安装包未内置权重。可一键下载，或按 README 运行 scripts/fetch_models.sh 后重新打包。"
             },

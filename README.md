@@ -1,6 +1,6 @@
 # 一米记账 · 纯端侧 AI 语音记账
 
-完全离线的 Android 本地语音记账应用。语音识别、语义解析、账本存储全部在手机上完成，不依赖云端大模型。正式打包的 APK 会内置 SenseVoice-Small INT8 与 Qwen2.5 1.5B Q4_K_M，安装后即可离线使用。网络仅用于构建前拉取权重、可选的自定义模型替换，以及用户自行配置的 WebDAV 备份。
+完全离线的 Android 本地语音记账应用。语音识别、语义解析、账本存储全部在手机上完成，不依赖云端大模型。正式打包的 APK 会内置 SenseVoice-Small INT8 与 MiniCPM5-2B Q4_K_M，安装后即可离线使用。网络仅用于构建前拉取权重、可选的自定义模型替换，以及用户自行配置的 WebDAV 备份。
 
 ## 流水线
 
@@ -13,7 +13,7 @@
         ↓
 [L1 快速通道: 本地正则引擎]
         ↓ 复杂句 / 多笔账回退
-[L2 语义大脑: llama.cpp + Qwen2.5/3 1.5B/3B Q4_K_M + 日期对照表 + GBNF JSON]
+[L2 语义大脑: llama.cpp + MiniCPM5-2B Q4_K_M + ChatML（关闭思考）+ 日期对照表 + GBNF JSON]
         ↓
 [半屏确认单]
         ↓
@@ -54,7 +54,7 @@ app/src/main/assets/bookkeeping.gbnf
 ## 用 Android Studio 构建
 
 1. 安装 Android Studio Ladybug 或更新版本，并安装 SDK 35、NDK、CMake。
-2. 拉取将打进 APK 的真实权重（Git 不保存约 1.3GB 二进制）：
+2. 拉取将打进 APK 的真实权重（Git 不保存约 1.8GB 二进制）：
 
 ```bash
 bash scripts/fetch_models.sh
@@ -111,7 +111,7 @@ CMake 检测到子模块后会自动：
 ```
 assets/models/asr/model.int8.onnx
 assets/models/asr/tokens.txt
-assets/models/llm/qwen2.5-1.5b-instruct-q4_k_m.gguf
+assets/models/llm/MiniCPM5-2B-Q4_K_M.gguf
 ```
 
 首次启动解压到：
@@ -119,7 +119,7 @@ assets/models/llm/qwen2.5-1.5b-instruct-q4_k_m.gguf
 ```
 filesDir/models/asr/model.int8.onnx
 filesDir/models/asr/tokens.txt
-filesDir/models/llm/qwen2.5-1.5b-instruct-q4_k_m.gguf
+filesDir/models/llm/MiniCPM5-2B-Q4_K_M.gguf
 ```
 
 已解压且大小匹配时会跳过。模型管理页对内置模型显示「已内置就绪」，并支持重新解压或自定义替换。若构建时未放入 assets，应用仍可启动，可用文本框输入记账语句。
@@ -135,8 +135,7 @@ filesDir/models/llm/qwen2.5-1.5b-instruct-q4_k_m.gguf
 打开「设置 → 模型管理」：
 
 - SenseVoice-Small INT8（约 228MB）
-- Qwen2.5 1.5B Instruct Q4_K_M（约 1.1GB）
-- 可选 Qwen2.5 3B Q4_K_M
+- MiniCPM5-2B (Q4_K_M)（约 1.56GB）
 
 支持进度、取消、删除与占用体积显示。
 
@@ -149,10 +148,18 @@ wget https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-o
 tar xvf sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2
 ```
 
-Qwen2.5 1.5B：
+MiniCPM5-2B Q4_K_M（官方 OpenBMB，Apache 2.0，`LlamaForCausalLM`）：
 
 ```bash
-wget https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf
+wget https://huggingface.co/openbmb/MiniCPM5-2B-GGUF/resolve/main/MiniCPM5-2B-Q4_K_M.gguf
+# SHA-256: ec2d5801640099e97d8d7e8003ad4d81f336e757811f03a26173dddf386602fd
+```
+
+中国大陆用户可改用 ModelScope 镜像：
+
+```bash
+# https://www.modelscope.cn/models/OpenBMB/MiniCPM5-2B-GGUF
+wget https://www.modelscope.cn/models/OpenBMB/MiniCPM5-2B-GGUF/resolve/master/MiniCPM5-2B-Q4_K_M.gguf
 ```
 
 ### adb push（推荐无网环境）
@@ -165,7 +172,7 @@ adb shell mkdir -p /sdcard/Android/data/com.yimi.ledger/files/models/llm
 
 adb push model.int8.onnx /sdcard/Android/data/com.yimi.ledger/files/models/asr/
 adb push tokens.txt /sdcard/Android/data/com.yimi.ledger/files/models/asr/
-adb push qwen2.5-1.5b-instruct-q4_k_m.gguf /sdcard/Android/data/com.yimi.ledger/files/models/llm/
+adb push MiniCPM5-2B-Q4_K_M.gguf /sdcard/Android/data/com.yimi.ledger/files/models/llm/
 ```
 
 也可在已 root / `run-as` 环境下写入：
@@ -190,7 +197,8 @@ adb shell run-as com.yimi.ledger mkdir -p files/models/asr files/models/llm
 
 - `DateReferenceBuilder`
 - `L1RegexParser`（单笔、相对日期、小数、收支、回退）
-- `TransactionJsonParser`（多笔 JSON、残缺恢复）
+- `TransactionJsonParser`（多笔 JSON、残缺恢复、剥离 `<think>`）
+- `BookkeepingPrompt`（ChatML + 关闭思考模式）
 - `ModelLifecycleManager`（预加载 + 30 秒卸载）
 - `CsvExporter`
 - `PaymentNotificationParser`

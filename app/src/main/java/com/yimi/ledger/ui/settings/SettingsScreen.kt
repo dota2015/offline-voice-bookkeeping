@@ -75,7 +75,7 @@ fun SettingsScreen(onOpenModels: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Block {
             Text("模型", fontWeight = FontWeight.SemiBold)
-            Text("管理 SenseVoice 与 Qwen GGUF", color = InkSoft, fontSize = 12.sp)
+            Text("管理 SenseVoice 与 MiniCPM5-2B (Q4_K_M)", color = InkSoft, fontSize = 12.sp)
             Button(onClick = onOpenModels, modifier = Modifier.padding(top = 8.dp)) { Text("打开模型管理") }
         }
         Spacer(Modifier.height(12.dp))

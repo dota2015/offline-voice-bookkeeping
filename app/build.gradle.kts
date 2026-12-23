@@ -93,14 +93,15 @@ android {
 
 val fetchBundledModels = tasks.register<Exec>("fetchBundledModels") {
     group = "build"
-    description = "Download SenseVoice INT8 and Qwen2.5 1.5B Q4_K_M into assets/models"
+    description = "Download SenseVoice INT8 and MiniCPM5-2B Q4_K_M into assets/models"
     workingDir = rootProject.projectDir
     commandLine("bash", rootProject.file("scripts/fetch_models.sh").absolutePath)
     val asrOnnx = file("src/main/assets/models/asr/model.int8.onnx")
     val asrTokens = file("src/main/assets/models/asr/tokens.txt")
-    val llm = file("src/main/assets/models/llm/qwen2.5-1.5b-instruct-q4_k_m.gguf")
+    val llm = file("src/main/assets/models/llm/MiniCPM5-2B-Q4_K_M.gguf")
+    val oldQwen = file("src/main/assets/models/llm/qwen2.5-1.5b-instruct-q4_k_m.gguf")
     outputs.files(asrOnnx, asrTokens, llm)
-    onlyIf { !asrOnnx.exists() || !asrTokens.exists() || !llm.exists() }
+    onlyIf { !asrOnnx.exists() || !asrTokens.exists() || !llm.exists() || oldQwen.exists() }
 }
 
 tasks.named("preBuild").configure { dependsOn(fetchBundledModels) }

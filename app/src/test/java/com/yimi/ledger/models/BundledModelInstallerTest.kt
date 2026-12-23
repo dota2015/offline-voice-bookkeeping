@@ -26,7 +26,7 @@ class BundledModelInstallerTest {
     private val specs = listOf(
         BundledAssetSpec("models/asr/model.int8.onnx", "models/asr/model.int8.onnx"),
         BundledAssetSpec("models/asr/tokens.txt", "models/asr/tokens.txt"),
-        BundledAssetSpec("models/llm/qwen.gguf", "models/llm/qwen.gguf"),
+        BundledAssetSpec("models/llm/MiniCPM5-2B-Q4_K_M.gguf", "models/llm/MiniCPM5-2B-Q4_K_M.gguf"),
     )
 
     @Test
@@ -43,7 +43,7 @@ class BundledModelInstallerTest {
             mapOf(
                 "models/asr/model.int8.onnx" to ByteArray(32) { 1 },
                 "models/asr/tokens.txt" to "tok".toByteArray(),
-                "models/llm/qwen.gguf" to ByteArray(64) { 2 },
+                "models/llm/MiniCPM5-2B-Q4_K_M.gguf" to ByteArray(64) { 2 },
             ),
         )
         val installer = BundledModelInstaller(assets, tmp.root, specs)
@@ -61,7 +61,7 @@ class BundledModelInstallerTest {
 
         val again = installer.extract()
         assertEquals(3, again.size)
-        assertEquals(64, File(tmp.root, "models/llm/qwen.gguf").length())
+        assertEquals(64, File(tmp.root, "models/llm/MiniCPM5-2B-Q4_K_M.gguf").length())
     }
 
     @Test
@@ -70,14 +70,14 @@ class BundledModelInstallerTest {
             mapOf(
                 "models/asr/model.int8.onnx" to ByteArray(16) { 3 },
                 "models/asr/tokens.txt" to "abcd".toByteArray(),
-                "models/llm/qwen.gguf" to ByteArray(8) { 4 },
+                "models/llm/MiniCPM5-2B-Q4_K_M.gguf" to ByteArray(8) { 4 },
             ),
         )
         val dest = File(tmp.root, "models/asr/model.int8.onnx")
         dest.parentFile?.mkdirs()
         dest.writeBytes(ByteArray(4) { 9 })
         File(tmp.root, "models/asr/tokens.txt").apply { parentFile?.mkdirs(); writeText("zz") }
-        File(tmp.root, "models/llm/qwen.gguf").apply { parentFile?.mkdirs(); writeBytes(ByteArray(2)) }
+        File(tmp.root, "models/llm/MiniCPM5-2B-Q4_K_M.gguf").apply { parentFile?.mkdirs(); writeBytes(ByteArray(2)) }
 
         val installer = BundledModelInstaller(assets, tmp.root, specs)
         assertTrue(installer.needsExtraction())
