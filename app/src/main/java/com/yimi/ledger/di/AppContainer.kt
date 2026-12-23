@@ -1,0 +1,44 @@
+package com.yimi.ledger.di
+
+import android.content.Context
+import com.yimi.ledger.asr.SherpaOnnxAsrEngine
+import com.yimi.ledger.audio.AudioCapture
+import com.yimi.ledger.backup.WebDavClient
+import com.yimi.ledger.data.SettingsStore
+import com.yimi.ledger.data.db.AppDatabase
+import com.yimi.ledger.data.repo.TransactionRepository
+import com.yimi.ledger.llama.LlamaBridge
+import com.yimi.ledger.llama.ModelLifecycleManager
+import com.yimi.ledger.models.ModelManager
+import com.yimi.ledger.models.ModelPaths
+import com.yimi.ledger.nlp.DateReferenceBuilder
+import com.yimi.ledger.nlp.L1RegexParser
+import com.yimi.ledger.nlp.L2SemanticParser
+import com.yimi.ledger.nlp.ParsePipeline
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val database = AppDatabase.get(appContext)
+    val repository = TransactionRepository(database.transactionDao())
+    val settings = SettingsStore(appContext)
+    val modelManager = ModelManager(appContext)
+    val asr = SherpaOnnxAsrEngine(appContext)
+    val llama = LlamaBridge()
+    val lifecycle = ModelLifecycleManager(llama, appScope)
+    val dates = DateReferenceBuilder()
+    val pipeline = ParsePipeline(
+        l1 = L1RegexParser(dates),
+        l2 = L2SemanticParser(lifecycle, dates = dates),
+        lifecycle = lifecycle,
+        llama = llama,
+        llmModelFile = { ModelPaths.llmModel(appContext) },
+    )
+    val webDav = WebDavClient()
+
+    fun newAudioCapture() = AudioCapture()
+}

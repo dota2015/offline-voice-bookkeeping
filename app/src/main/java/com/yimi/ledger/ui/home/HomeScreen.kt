@@ -1,0 +1,438 @@
+package com.yimi.ledger.ui.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.yimi.ledger.data.db.TransactionEntity
+import com.yimi.ledger.data.model.ParsedTransaction
+import com.yimi.ledger.ui.confirm.ConfirmSheet
+import com.yimi.ledger.ui.theme.Bg
+import com.yimi.ledger.ui.theme.CategoryBadge
+import com.yimi.ledger.ui.theme.CjkSans
+import com.yimi.ledger.ui.theme.DividerSoft
+import com.yimi.ledger.ui.theme.ExpenseRed
+import com.yimi.ledger.ui.theme.FillMuted
+import com.yimi.ledger.ui.theme.Hairline
+import com.yimi.ledger.ui.theme.IncomeGreen
+import com.yimi.ledger.ui.theme.Ink
+import com.yimi.ledger.ui.theme.InkSecondary
+import com.yimi.ledger.ui.theme.InkTertiary
+import com.yimi.ledger.ui.theme.MoneyText
+import com.yimi.ledger.ui.theme.MonthPill
+import com.yimi.ledger.ui.theme.SurfaceWhite
+import com.yimi.ledger.ui.theme.TabularFigures
+import com.yimi.ledger.ui.theme.YimiCard
+import com.yimi.ledger.ui.theme.moneyYuan
+import com.yimi.ledger.ui.voice.VoicePhase
+import com.yimi.ledger.ui.voice.VoiceSessionViewModel
+import com.yimi.ledger.ui.voice.Waveform
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(
+    homeViewModel: HomeViewModel,
+    voiceViewModel: VoiceSessionViewModel,
+    onRequestMic: () -> Unit,
+) {
+    val home by homeViewModel.state.collectAsState()
+    val voice by voiceViewModel.state.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var editing by remember { mutableStateOf<TransactionEntity?>(null) }
+    var typed by remember { mutableStateOf("") }
+    var searchOpen by remember { mutableStateOf(false) }
+    var keyboardOpen by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    Box(Modifier.fillMaxSize().background(Bg)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MonthPill(
+                    label = "${home.month.year}年${home.month.monthValue}月",
+                    onPrev = { homeViewModel.shiftMonth(-1) },
+                    onNext = { homeViewModel.shiftMonth(1) },
+                )
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(SurfaceWhite)
+                        .border(1.dp, Hairline, CircleShape)
+                        .clickable { searchOpen = !searchOpen },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.Search, contentDescription = "搜索", tint = Ink)
+                }
+            }
+            if (searchOpen) {
+                BasicTextField(
+                    value = home.query,
+                    onValueChange = homeViewModel::setQuery,
+                    singleLine = true,
+                    cursorBrush = SolidColor(Ink),
+                    textStyle = TextStyle(color = Ink, fontSize = 14.sp, fontFamily = CjkSans),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(SurfaceWhite)
+                        .border(1.dp, Hairline, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    decorationBox = { inner ->
+                        if (home.query.isBlank()) {
+                            Text("搜索备注、分类或原文", color = InkTertiary, fontSize = 14.sp)
+                        }
+                        inner()
+                    },
+                )
+            }
+            HeroCard(expense = home.expense, income = home.income)
+            voice.asrHint?.let {
+                Text(it, color = InkSecondary, fontSize = 12.sp, maxLines = 2, modifier = Modifier.padding(top = 8.dp))
+            }
+            LazyColumn(
+                modifier = Modifier.weight(1f).padding(bottom = 156.dp),
+                contentPadding = PaddingValues(top = 14.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                home.groups.forEach { group ->
+                    item(key = group.date) {
+                        DayGroupCard(
+                            group = group,
+                            onOpen = { editing = it },
+                        )
+                    }
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(bottom = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (voice.phase != VoicePhase.IDLE && voice.phase != VoicePhase.CONFIRM) {
+                Text(
+                    voice.statusText,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(SurfaceWhite)
+                        .border(1.dp, Hairline, RoundedCornerShape(20.dp))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    color = Ink,
+                    fontSize = 12.sp,
+                )
+                Waveform(amplitude = voice.amplitude, active = voice.phase == VoicePhase.LISTENING)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .shadow(10.dp, RoundedCornerShape(999.dp), ambientColor = Color(0x22111827), spotColor = Color(0x33111827))
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Ink)
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onPress = {
+                                    onRequestMic()
+                                    voiceViewModel.onPressStart(context)
+                                    tryAwaitRelease()
+                                    voiceViewModel.onPressEnd()
+                                },
+                            )
+                        }
+                        .padding(horizontal = 22.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Outlined.Mic, contentDescription = "按住说话", tint = Color.White)
+                    Text("按住说话", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                }
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .shadow(8.dp, CircleShape, ambientColor = Color(0x14111827), spotColor = Color(0x22111827))
+                        .clip(CircleShape)
+                        .background(SurfaceWhite)
+                        .border(1.dp, Hairline, CircleShape)
+                        .clickable { keyboardOpen = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.Keyboard, contentDescription = "文字记账", tint = Ink)
+                }
+            }
+            voice.error?.let {
+                Text(it, color = ExpenseRed, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+    }
+
+    if (keyboardOpen) {
+        AlertDialog(
+            onDismissRequest = { keyboardOpen = false },
+            title = { Text("文字记账", fontWeight = FontWeight.Bold) },
+            text = {
+                BasicTextField(
+                    value = typed,
+                    onValueChange = { typed = it },
+                    singleLine = true,
+                    cursorBrush = SolidColor(Ink),
+                    textStyle = TextStyle(color = Ink, fontSize = 15.sp, fontFamily = CjkSans),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(FillMuted)
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    decorationBox = { inner ->
+                        if (typed.isBlank()) Text("例如：昨天打车25，今天买咖啡18", color = InkTertiary, fontSize = 14.sp)
+                        inner()
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (typed.isNotBlank()) {
+                        voiceViewModel.parseText(typed.trim())
+                        typed = ""
+                        keyboardOpen = false
+                    }
+                }) { Text("解析", color = Ink, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { keyboardOpen = false }) { Text("取消", color = InkSecondary) }
+            },
+            containerColor = SurfaceWhite,
+        )
+    }
+
+    if (voice.phase == VoicePhase.CONFIRM) {
+        ModalBottomSheet(
+            onDismissRequest = { voiceViewModel.dismissConfirm() },
+            sheetState = sheetState,
+            containerColor = SurfaceWhite,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            tonalElevation = 0.dp,
+            dragHandle = {
+                Box(
+                    Modifier
+                        .padding(top = 10.dp, bottom = 4.dp)
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Hairline),
+                )
+            },
+        ) {
+            ConfirmSheet(
+                rawText = voice.rawText,
+                drafts = voice.drafts,
+                onChange = voiceViewModel::updateDrafts,
+                onSave = { scope.launch { voiceViewModel.saveDrafts() } },
+                onDismiss = { voiceViewModel.dismissConfirm() },
+            )
+        }
+    }
+
+    editing?.let { entity ->
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            confirmButton = {
+                TextButton(onClick = {
+                    homeViewModel.update(entity)
+                    editing = null
+                }) { Text("保存", color = Ink, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        homeViewModel.delete(entity)
+                        editing = null
+                    }) { Text("删除", color = ExpenseRed) }
+                    TextButton(onClick = { editing = null }) { Text("取消", color = InkSecondary) }
+                }
+            },
+            title = { Text("编辑账单", fontWeight = FontWeight.Bold) },
+            text = {
+                ConfirmSheet(
+                    rawText = entity.rawText.orEmpty(),
+                    drafts = listOf(
+                        ParsedTransaction(entity.amount, entity.type, entity.category, entity.date, entity.note),
+                    ),
+                    onChange = { list ->
+                        val first = list.first()
+                        editing = entity.copy(
+                            amount = first.amount,
+                            type = first.type,
+                            category = first.category,
+                            date = first.date,
+                            note = first.note,
+                        )
+                    },
+                    onSave = {
+                        editing?.let(homeViewModel::update)
+                        editing = null
+                    },
+                    onDismiss = { editing = null },
+                    compactActions = true,
+                )
+            },
+            containerColor = SurfaceWhite,
+        )
+    }
+}
+
+@Composable
+private fun HeroCard(expense: Double, income: Double) {
+    YimiCard(modifier = Modifier.padding(top = 14.dp), radius = 20.dp) {
+        Text("本月支出", color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        MoneyText(expense, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+        HorizontalDivider(Modifier.padding(vertical = 14.dp), color = DividerSoft)
+        Row(Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                Text("本月收入", color = InkSecondary, fontSize = 12.sp)
+                MoneyText(income, color = IncomeGreen, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text("本月结余", color = InkSecondary, fontSize = 12.sp)
+                MoneyText(income - expense, color = Ink, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayGroupCard(
+    group: DayGroup,
+    onOpen: (TransactionEntity) -> Unit,
+) {
+    Column {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(dayLabel(group.date), color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(
+                "支出 ${moneyYuan(group.expense)}",
+                color = InkTertiary,
+                fontSize = 12.sp,
+                style = TabularFigures,
+            )
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(SurfaceWhite)
+                .border(1.dp, Hairline, RoundedCornerShape(16.dp)),
+        ) {
+            group.items.forEachIndexed { index, item ->
+                TransactionRow(item = item, onClick = { onOpen(item) })
+                if (index != group.items.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 62.dp),
+                        color = DividerSoft,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransactionRow(
+    item: TransactionEntity,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CategoryBadge(item.category)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(item.note.ifBlank { item.category }, fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 15.sp)
+            Text(item.category, color = InkTertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+        Text(
+            (if (item.type == "income") "+" else "-") + moneyYuan(item.amount),
+            color = if (item.type == "income") IncomeGreen else Ink,
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.sp,
+            style = TabularFigures,
+        )
+    }
+}
+
+private fun dayLabel(date: String): String {
+    val parsed = runCatching { LocalDate.parse(date) }.getOrNull() ?: return date
+    val today = LocalDate.now()
+    val suffix = when (parsed) {
+        today -> " 今天"
+        today.minusDays(1) -> " 昨天"
+        else -> ""
+    }
+    return parsed.format(DateTimeFormatter.ofPattern("M月d日")) + suffix
+}

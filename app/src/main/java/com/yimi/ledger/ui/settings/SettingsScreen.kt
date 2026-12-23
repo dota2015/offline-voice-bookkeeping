@@ -1,0 +1,360 @@
+package com.yimi.ledger.ui.settings
+
+import android.content.Intent
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import com.yimi.ledger.LedgerApp
+import com.yimi.ledger.backup.BackupCodec
+import com.yimi.ledger.backup.BackupScheduler
+import com.yimi.ledger.backup.CsvExporter
+import com.yimi.ledger.backup.CsvTransaction
+import com.yimi.ledger.data.WebDavConfig
+import com.yimi.ledger.data.db.TransactionEntity
+import com.yimi.ledger.ui.theme.Bg
+import com.yimi.ledger.ui.theme.CjkSans
+import com.yimi.ledger.ui.theme.DividerSoft
+import com.yimi.ledger.ui.theme.FillMuted
+import com.yimi.ledger.ui.theme.Hairline
+import com.yimi.ledger.ui.theme.Ink
+import com.yimi.ledger.ui.theme.InkSecondary
+import com.yimi.ledger.ui.theme.InkTertiary
+import com.yimi.ledger.ui.theme.StatusPill
+import com.yimi.ledger.ui.theme.SurfaceWhite
+import com.yimi.ledger.ui.theme.YimiSwitch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(onOpenModels: () -> Unit) {
+    val context = LocalContext.current
+    val app = context.applicationContext as LedgerApp
+    val settings by app.container.settings.settings.collectAsState(initial = com.yimi.ledger.data.AppSettings())
+    val modelStates by app.container.modelManager.states.collectAsState()
+    val scope = rememberCoroutineScope()
+    var url by remember(settings.webDav.url) { mutableStateOf(settings.webDav.url) }
+    var user by remember(settings.webDav.username) { mutableStateOf(settings.webDav.username) }
+    var pass by remember(settings.webDav.password) { mutableStateOf(settings.webDav.password) }
+    var message by remember { mutableStateOf("") }
+    var webDavOpen by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val createCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val csv = withContext(Dispatchers.IO) { exportCsv(app) }
+            context.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
+            message = "CSV 已导出"
+        }
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Bg)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(top = 16.dp, bottom = 28.dp),
+    ) {
+        Text("设置", fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Ink)
+        SectionLabel("端侧 AI 模型")
+        GroupCard {
+            modelStates.forEachIndexed { index, state ->
+                SettingsRow(
+                    title = state.spec.displayName,
+                    subtitle = state.spec.approxSizeLabel,
+                    trailing = {
+                        StatusPill(
+                            state.statusLabel.ifBlank { if (state.installed) "已安装" else "未安装" },
+                            ready = state.statusLabel == "已内置就绪",
+                        )
+                    },
+                )
+                if (index != modelStates.lastIndex) HairlineDivider()
+            }
+            HairlineDivider()
+            SettingsRow(
+                title = "管理与重新解压",
+                showChevron = true,
+                onClick = onOpenModels,
+            )
+        }
+
+        SectionLabel("数据与备份")
+        GroupCard {
+            SettingsRow(
+                title = "导出 CSV 表格",
+                subtitle = "UTF-8 BOM，Excel 可直接打开",
+                showChevron = true,
+                onClick = { createCsv.launch("yimi-ledger.csv") },
+            )
+            HairlineDivider()
+            SettingsRow(
+                title = "分享 CSV",
+                showChevron = true,
+                onClick = {
+                    scope.launch {
+                        val csv = withContext(Dispatchers.IO) { exportCsv(app) }
+                        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+                        val file = File(dir, "yimi-ledger.csv")
+                        file.writeText(csv, Charsets.UTF_8)
+                        val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+                        val share = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/csv"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(Intent.createChooser(share, "分享账单 CSV"))
+                    }
+                },
+            )
+            HairlineDivider()
+            SettingsRow(
+                title = "WebDAV 自动备份",
+                subtitle = if (settings.webDav.autoBackup) "已开启定期备份" else "点按配置服务器与账号",
+                trailing = {
+                    YimiSwitch(
+                        checked = settings.webDav.autoBackup,
+                        onCheckedChange = { enabled ->
+                            scope.launch {
+                                app.container.settings.updateWebDav(WebDavConfig(url, user, pass, enabled))
+                                if (enabled) BackupScheduler.ensurePeriodic(context) else BackupScheduler.cancel(context)
+                            }
+                        },
+                    )
+                },
+                onClick = { webDavOpen = true },
+            )
+        }
+
+        SectionLabel("快捷记账")
+        GroupCard {
+            SettingsRow(
+                title = "支付通知自动记账（微信 / 支付宝）",
+                subtitle = "开启后弹出确认，不会自动入账",
+                trailing = {
+                    YimiSwitch(
+                        checked = settings.paymentListenerEnabled,
+                        onCheckedChange = { enabled ->
+                            scope.launch { app.container.settings.setPaymentListener(enabled) }
+                        },
+                    )
+                },
+            )
+            HairlineDivider()
+            SettingsRow(
+                title = "系统通知权限设置",
+                showChevron = true,
+                onClick = {
+                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                },
+            )
+        }
+        if (message.isNotBlank()) {
+            Text(message, color = InkSecondary, modifier = Modifier.padding(top = 12.dp))
+        }
+    }
+
+    if (webDavOpen) {
+        ModalBottomSheet(
+            onDismissRequest = { webDavOpen = false },
+            sheetState = sheetState,
+            containerColor = SurfaceWhite,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            tonalElevation = 0.dp,
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                Text("WebDAV 备份", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Ink)
+                Text("数据仍以本地账本为准。", color = InkSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+                SheetField("服务器 URL", url, { url = it }, placeholder = "https://dav.jianguoyun.com/dav/")
+                SheetField("用户名", user, { user = it })
+                SheetField("应用密码", pass, { pass = it }, password = true)
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    SheetButton("立即备份", filled = true, modifier = Modifier.weight(1f)) {
+                        scope.launch {
+                            val config = WebDavConfig(url, user, pass, settings.webDav.autoBackup)
+                            app.container.settings.updateWebDav(config)
+                            message = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    val rows = app.container.repository.getAll()
+                                    app.container.webDav.backup(config, "yimi-ledger-backup.json", BackupCodec.toJson(rows).toByteArray(), "application/json")
+                                }
+                                "备份完成"
+                            }.getOrElse { it.message ?: "备份失败" }
+                            webDavOpen = false
+                        }
+                    }
+                    SheetButton("恢复", filled = false, modifier = Modifier.weight(1f)) {
+                        scope.launch {
+                            val config = WebDavConfig(url, user, pass, settings.webDav.autoBackup)
+                            app.container.settings.updateWebDav(config)
+                            message = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    val bytes = app.container.webDav.restore(config, "yimi-ledger-backup.json")
+                                    val rows = BackupCodec.fromJson(bytes.toString(Charsets.UTF_8))
+                                    app.container.repository.replaceAll(rows)
+                                }
+                                "恢复完成"
+                            }.getOrElse { it.message ?: "恢复失败" }
+                            webDavOpen = false
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text,
+        color = InkSecondary,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 18.dp, bottom = 8.dp, start = 4.dp),
+    )
+}
+
+@Composable
+private fun GroupCard(content: @Composable () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(SurfaceWhite)
+            .border(1.dp, Hairline, RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun SettingsRow(
+    title: String,
+    subtitle: String? = null,
+    showChevron: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, color = Ink, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, color = InkTertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+        trailing?.invoke()
+        if (showChevron) {
+            Text("›", color = InkTertiary, fontSize = 20.sp, modifier = Modifier.padding(start = 6.dp))
+        }
+    }
+}
+
+@Composable
+private fun HairlineDivider() {
+    HorizontalDivider(color = DividerSoft)
+}
+
+@Composable
+private fun SheetField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String = "",
+    password: Boolean = false,
+) {
+    Text(label, color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        cursorBrush = SolidColor(Ink),
+        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+        textStyle = TextStyle(color = Ink, fontSize = 15.sp, fontFamily = CjkSans),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(FillMuted)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        decorationBox = { inner ->
+            if (value.isBlank() && placeholder.isNotBlank()) Text(placeholder, color = InkTertiary, fontSize = 14.sp)
+            inner()
+        },
+    )
+}
+
+@Composable
+private fun SheetButton(label: String, filled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Text(
+        label,
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (filled) Ink else FillMuted)
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        color = if (filled) Color.White else Ink,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    )
+}
+
+private suspend fun exportCsv(app: LedgerApp): String {
+    val rows = app.container.repository.getAll()
+    return CsvExporter.export(rows.map { it.toCsv() })
+}
+
+private fun TransactionEntity.toCsv() = CsvTransaction(id, amount, type, category, date, note, rawText, createdAt)

@@ -1,0 +1,119 @@
+package com.yimi.ledger.nlp
+
+import com.yimi.ledger.data.model.Categories
+import com.yimi.ledger.data.model.ParsedTransaction
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import java.time.LocalDate
+
+class TransactionJsonParser(
+    private val dates: DateReferenceBuilder = DateReferenceBuilder(),
+) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
+
+    fun parse(raw: String, today: LocalDate = LocalDate.now()): List<ParsedTransaction> {
+        val cleaned = stripThinkBlocks(raw)
+        val payload = extractJson(cleaned) ?: return recover(cleaned, today)
+        val parsed = runCatching { json.parseToJsonElement(payload) }.getOrNull()
+            ?: return recover(cleaned, today)
+
+        val objects = when (parsed) {
+            is JsonArray -> parsed.mapNotNull { it as? JsonObject }
+            is JsonObject -> listOf(parsed)
+            else -> emptyList()
+        }
+        val items = objects.mapNotNull { toTransaction(it, today) }
+        return items.ifEmpty { recover(cleaned, today) }
+    }
+
+    private fun toTransaction(obj: JsonObject, today: LocalDate): ParsedTransaction? {
+        val amount = readAmount(obj) ?: return null
+        if (amount <= 0.0) return null
+        val typeRaw = readString(obj, "type").orEmpty().lowercase()
+        val type = when {
+            typeRaw.contains("income") || typeRaw.contains("收入") -> Categories.TYPE_INCOME
+            else -> Categories.TYPE_EXPENSE
+        }
+        val category = Categories.normalize(type, readString(obj, "category").orEmpty().ifBlank { "其他" })
+        val date = normalizeDate(readString(obj, "date"), today)
+        val note = readString(obj, "note").orEmpty()
+        return ParsedTransaction(amount, type, category, date, note).sanitized()
+    }
+
+    private fun readAmount(obj: JsonObject): Double? {
+        val element = obj["amount"] ?: return null
+        val primitive = element as? JsonPrimitive ?: return null
+        primitive.doubleOrNull?.let { return it }
+        val text = primitive.contentOrNull ?: return null
+        return AMOUNT_IN_TEXT.find(text)?.value?.toDoubleOrNull()
+    }
+
+    private fun readString(obj: JsonObject, key: String): String? {
+        val element = obj[key] ?: return null
+        return runCatching { element.jsonPrimitive.contentOrNull }.getOrNull()
+            ?: element.toString().trim('"')
+    }
+
+    private fun normalizeDate(raw: String?, today: LocalDate): String {
+        if (raw.isNullOrBlank()) return today.format(DateReferenceBuilder.ISO)
+        dates.resolveRelative(raw, today)?.let { return it.format(DateReferenceBuilder.ISO) }
+        return runCatching { LocalDate.parse(raw.take(10), DateReferenceBuilder.ISO) }
+            .getOrElse { today }
+            .format(DateReferenceBuilder.ISO)
+    }
+
+    fun stripThinkBlocks(raw: String): String {
+        return raw
+            .replace(THINK_BLOCK, "")
+            .replace("<|im_start|>", "")
+            .replace("<|im_end|>", "")
+            .trim()
+    }
+
+    fun extractJson(raw: String): String? {
+        val trimmed = raw.trim()
+            .removePrefix("```json")
+            .removePrefix("```")
+            .removeSuffix("```")
+            .trim()
+        val arrayStart = trimmed.indexOf('[')
+        val arrayEnd = trimmed.lastIndexOf(']')
+        if (arrayStart >= 0 && arrayEnd > arrayStart) {
+            return trimmed.substring(arrayStart, arrayEnd + 1)
+        }
+        val objStart = trimmed.indexOf('{')
+        val objEnd = trimmed.lastIndexOf('}')
+        if (objStart >= 0 && objEnd > objStart) {
+            return trimmed.substring(objStart, objEnd + 1)
+        }
+        return null
+    }
+
+    /**
+     * Recover complete objects from truncated / malformed model output.
+     */
+    fun recover(raw: String, today: LocalDate = LocalDate.now()): List<ParsedTransaction> {
+        val matches = OBJECT_REGEX.findAll(raw).toList()
+        if (matches.isEmpty()) return emptyList()
+        return matches.mapNotNull { match ->
+            runCatching {
+                val obj = json.parseToJsonElement(match.value) as? JsonObject ?: return@mapNotNull null
+                toTransaction(obj, today)
+            }.getOrNull()
+        }
+    }
+
+    companion object {
+        private val OBJECT_REGEX = Regex("""\{[^{}]*\}""")
+        private val AMOUNT_IN_TEXT = Regex("""\d+(?:\.\d+)?""")
+        private val THINK_BLOCK = Regex("""<think>[\s\S]*?</think>""", RegexOption.IGNORE_CASE)
+    }
+}

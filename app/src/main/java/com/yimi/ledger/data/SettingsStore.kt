@@ -1,0 +1,58 @@
+package com.yimi.ledger.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore by preferencesDataStore("yimi_settings")
+
+data class WebDavConfig(
+    val url: String = "https://dav.jianguoyun.com/dav/",
+    val username: String = "",
+    val password: String = "",
+    val autoBackup: Boolean = false,
+)
+
+data class AppSettings(
+    val webDav: WebDavConfig = WebDavConfig(),
+    val paymentListenerEnabled: Boolean = false,
+)
+
+class SettingsStore(private val context: Context) {
+    val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
+        AppSettings(
+            webDav = WebDavConfig(
+                url = prefs[KEY_URL] ?: "https://dav.jianguoyun.com/dav/",
+                username = prefs[KEY_USER] ?: "",
+                password = prefs[KEY_PASS] ?: "",
+                autoBackup = prefs[KEY_AUTO] ?: false,
+            ),
+            paymentListenerEnabled = prefs[KEY_PAY] ?: false,
+        )
+    }
+
+    suspend fun updateWebDav(config: WebDavConfig) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_URL] = config.url
+            prefs[KEY_USER] = config.username
+            prefs[KEY_PASS] = config.password
+            prefs[KEY_AUTO] = config.autoBackup
+        }
+    }
+
+    suspend fun setPaymentListener(enabled: Boolean) {
+        context.dataStore.edit { it[KEY_PAY] = enabled }
+    }
+
+    companion object {
+        private val KEY_URL = stringPreferencesKey("webdav_url")
+        private val KEY_USER = stringPreferencesKey("webdav_user")
+        private val KEY_PASS = stringPreferencesKey("webdav_pass")
+        private val KEY_AUTO = booleanPreferencesKey("webdav_auto")
+        private val KEY_PAY = booleanPreferencesKey("payment_listener")
+    }
+}
