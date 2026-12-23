@@ -27,6 +27,36 @@ object DiagnosticLog {
         appContext = context.applicationContext
         logFile().parentFile?.mkdirs()
         append("诊断日志已启动")
+        append(lastExitSummary(context))
+    }
+
+    fun lastExitSummary(context: Context): String {
+        if (Build.VERSION.SDK_INT < 30) return "lastExit=unsupported sdk=${Build.VERSION.SDK_INT}"
+        return runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val reasons = am.getHistoricalProcessExitReasons(context.packageName, 0, 5)
+            if (reasons.isEmpty()) return "lastExit=none"
+            reasons.joinToString("\n") { info ->
+                val signal = when (info.status) {
+                    4 -> "SIGILL"
+                    6 -> "SIGABRT"
+                    9 -> "SIGKILL"
+                    11 -> "SIGSEGV"
+                    else -> "status=${info.status}"
+                }
+                "lastExit reason=${exitReasonName(info.reason)} $signal description=${info.description ?: ""} time=${timeFormat.format(Date(info.timestamp))}"
+            }
+        }.getOrElse { "lastExit=error ${it.message}" }
+    }
+
+    private fun exitReasonName(reason: Int): String = when (reason) {
+        android.app.ApplicationExitInfo.REASON_CRASH -> "REASON_CRASH"
+        android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "REASON_CRASH_NATIVE"
+        android.app.ApplicationExitInfo.REASON_ANR -> "REASON_ANR"
+        android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "REASON_LOW_MEMORY"
+        android.app.ApplicationExitInfo.REASON_SIGNALED -> "REASON_SIGNALED"
+        android.app.ApplicationExitInfo.REASON_EXIT_SELF -> "REASON_EXIT_SELF"
+        else -> "REASON_$reason"
     }
 
     fun logFile(): File {
@@ -74,6 +104,7 @@ object DiagnosticLog {
         val gguf = model?.let { GgufValidator.validate(it, expectedSize = com.yimi.ledger.models.ModelCatalog.MINICPM_SIZE) }
         val header = buildString {
             appendLine("霞姐记账诊断日志")
+            appendLine(lastExitSummary(context))
             appendLine("version=${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             appendLine("device=${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("android=${Build.VERSION.RELEASE} sdk=${Build.VERSION.SDK_INT}")

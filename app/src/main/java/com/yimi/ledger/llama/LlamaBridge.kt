@@ -70,7 +70,7 @@ class LlamaBridge : LlamaEngine {
                     if (cause != null && nativeReady) nativeRequestCancel()
                 }
                 val output = try {
-                    nativeGenerate(handle, prompt, grammar, maxTokens)
+                    String(nativeGenerate(handle, prompt, grammar, maxTokens), Charsets.UTF_8)
                 } finally {
                     cancelHook?.dispose()
                 }
@@ -138,7 +138,7 @@ class LlamaBridge : LlamaEngine {
     private external fun nativeRequestCancel()
     private external fun nativeDrainStages(): String
     private external fun nativeLoadModel(modelPath: String, nCtx: Int, nThreads: Int): Long
-    private external fun nativeGenerate(handle: Long, prompt: String, grammar: String, maxTokens: Int): String
+    private external fun nativeGenerate(handle: Long, prompt: String, grammar: String, maxTokens: Int): ByteArray
     private external fun nativeRelease(handle: Long)
 
     companion object {

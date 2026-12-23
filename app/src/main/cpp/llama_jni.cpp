@@ -6,6 +6,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <exception>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -144,6 +145,16 @@ static std::string sanitize_utf8(const std::string & text) {
 static jstring utf8_to_jstring(JNIEnv * env, const std::string & text) {
     const std::string clean = sanitize_utf8(text);
     return env->NewStringUTF(clean.c_str());
+}
+
+static jbyteArray utf8_to_jbytes(JNIEnv * env, const std::string & text) {
+    const jsize size = static_cast<jsize>(text.size());
+    jbyteArray out = env->NewByteArray(size);
+    if (out == nullptr) return nullptr;
+    if (size > 0) {
+        env->SetByteArrayRegion(out, 0, size, reinterpret_cast<const jbyte *>(text.data()));
+    }
+    return out;
 }
 
 static void free_handle(LlamaHandle * handle) {
@@ -324,14 +335,30 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeLoadModel(
     return reinterpret_cast<jlong>(handle);
 }
 
-extern "C" JNIEXPORT jstring JNICALL
+static jbyteArray native_generate_bytes(
+        JNIEnv * env, jlong handle_ptr, jstring prompt, jstring grammar, jint max_tokens);
+
+extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_yimi_ledger_llama_LlamaBridge_nativeGenerate(
         JNIEnv * env, jobject, jlong handle_ptr, jstring prompt, jstring grammar, jint max_tokens) {
+    try {
+        return native_generate_bytes(env, handle_ptr, prompt, grammar, max_tokens);
+    } catch (const std::exception & error) {
+        set_error(std::string("native exception: ") + error.what());
+        return utf8_to_jbytes(env, "");
+    } catch (...) {
+        set_error("native exception");
+        return utf8_to_jbytes(env, "");
+    }
+}
+
+static jbyteArray native_generate_bytes(
+        JNIEnv * env, jlong handle_ptr, jstring prompt, jstring grammar, jint max_tokens) {
     std::unique_lock<std::timed_mutex> lock(g_mutex, std::defer_lock);
     note_stage("generate_wait_lock");
     if (!lock.try_lock_for(std::chrono::seconds(8))) {
         set_error("推理等待锁超时，上一次 JNI 调用仍占用引擎");
-        return utf8_to_jstring(env, "");
+        return utf8_to_jbytes(env, "");
     }
     g_cancel.store(false);
     {
@@ -343,7 +370,7 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeGenerate(
     auto * handle = reinterpret_cast<LlamaHandle *>(handle_ptr);
     if (!handle || !handle->ctx || !handle->model || !handle->batch) {
         set_error("模型尚未加载");
-        return utf8_to_jstring(env, "");
+        return utf8_to_jbytes(env, "");
     }
 
     const std::string prompt_utf8 = jstring_to_utf8(env, prompt);
@@ -362,7 +389,7 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeGenerate(
         llama_sampler * grammar_sampler = llama_sampler_init_grammar(vocab, grammar_utf8.c_str(), "root");
         if (!grammar_sampler) {
             set_error("GBNF 语法解析失败");
-            return utf8_to_jstring(env, "");
+            return utf8_to_jbytes(env, "");
         }
         llama_sampler_chain_add(handle->sampler, grammar_sampler);
     }
@@ -374,25 +401,25 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeGenerate(
             vocab, prompt_utf8.c_str(), (int) prompt_utf8.size(), nullptr, 0, true, true);
     if (n_prompt <= 0) {
         set_error("提示词分词失败");
-        return utf8_to_jstring(env, "");
+        return utf8_to_jbytes(env, "");
     }
     std::vector<llama_token> tokens(n_prompt);
     if (llama_tokenize(vocab, prompt_utf8.c_str(), (int) prompt_utf8.size(),
                        tokens.data(), (int) tokens.size(), true, true) < 0) {
         set_error("提示词分词失败");
-        return utf8_to_jstring(env, "");
+        return utf8_to_jbytes(env, "");
     }
     note_stage("tokenize_done tokens=" + std::to_string(n_prompt));
 
     const int n_ctx = static_cast<int>(llama_n_ctx(handle->ctx));
     if (n_prompt >= n_ctx) {
         set_error("提示词超过上下文长度");
-        return utf8_to_jstring(env, "");
+        return utf8_to_jbytes(env, "");
     }
     const int n_batch = std::min(n_ctx, 512);
     const auto prefill_started = std::chrono::steady_clock::now();
     if (!decode_tokens(handle, tokens.data(), n_prompt, 0, n_batch, deadline)) {
-        return utf8_to_jstring(env, "");
+        return utf8_to_jbytes(env, "");
     }
     const auto prefill_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - prefill_started).count();
@@ -404,9 +431,12 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeGenerate(
     const auto decode_started = std::chrono::steady_clock::now();
     for (int i = 0; i < limit; ++i) {
         if (cancelled_or_late(deadline)) break;
+        // llama.cpp v1.2.0 llama_sampler_sample() already calls llama_sampler_accept().
+        // Accepting again feeds the same piece into the GBNF stack twice. The first
+        // sampled token is "[", and the second accept throws:
+        // "Unexpected empty grammar stack after accepting piece: [".
         llama_token token = llama_sampler_sample(handle->sampler, handle->ctx, -1);
-        if (i == 0) note_stage("first_token");
-        llama_sampler_accept(handle->sampler, token);
+        if (i == 0) note_stage("first_token_sampled");
         if (llama_vocab_is_eog(vocab, token)) {
             break;
         }
@@ -421,6 +451,7 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeGenerate(
         if (!decode_tokens(handle, &token, 1, n_pos, n_batch, deadline)) {
             break;
         }
+        if (i == 0) note_stage("first_token_decoded");
         decode_tokens_n += 1;
         n_pos += 1;
         // JSON array is complete once a top-level closing bracket appears after '['.
@@ -443,12 +474,12 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeGenerate(
                        " n_ctx=" + std::to_string(n_ctx) +
                        " maxTokens=" + std::to_string(limit);
     }
-    note_stage("done");
+    note_stage("decode_done");
     LOGI("%s", g_last_stats.c_str());
     if (output.empty() && g_last_error.empty()) {
         set_error("模型没有生成有效内容");
     }
-    return utf8_to_jstring(env, output);
+    return utf8_to_jbytes(env, output);
 }
 
 extern "C" JNIEXPORT jstring JNICALL
