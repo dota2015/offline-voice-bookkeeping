@@ -9,6 +9,9 @@ set(CMAKE_C_FLAGS_RELEASE "-O3 -DNDEBUG" CACHE STRING "" FORCE)
 set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG" CACHE STRING "" FORCE)
 set(CMAKE_C_FLAGS_DEBUG "-O3 -DNDEBUG" CACHE STRING "" FORCE)
 set(CMAKE_CXX_FLAGS_DEBUG "-O3 -DNDEBUG" CACHE STRING "" FORCE)
+# Android 15+ devices may use 16 KB memory pages. Ensure the ELF program
+# segments in our JNI library are aligned for both 4 KB and 16 KB devices.
+set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,max-page-size=16384" CACHE STRING "" FORCE)
 
 set(LLAMA_CPP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp")
 if(NOT EXISTS "${LLAMA_CPP_DIR}/CMakeLists.txt")
@@ -45,6 +48,7 @@ endif()
 add_subdirectory(${LLAMA_CPP_DIR} llama-build EXCLUDE_FROM_ALL)
 target_compile_definitions(yimi_llama PRIVATE YIMI_USE_LLAMA_CPP=1)
 target_compile_options(yimi_llama PRIVATE -O3 -DNDEBUG)
+target_link_options(yimi_llama PRIVATE "-Wl,-z,max-page-size=16384")
 target_include_directories(yimi_llama PRIVATE ${LLAMA_CPP_DIR}/include ${LLAMA_CPP_DIR}/ggml/include)
 target_link_libraries(yimi_llama llama ${log-lib} ${android-lib})
 

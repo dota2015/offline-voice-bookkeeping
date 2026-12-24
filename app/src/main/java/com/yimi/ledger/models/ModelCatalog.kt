@@ -135,7 +135,9 @@ object ModelCatalog {
         files = listOf(
             ModelFile(
                 fileName = "Qwen3.5-0.8B-Q4_K_M.gguf",
-                url = "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf",
+                // Keep the on-device download flow on ModelScope like the other models.
+                url = "https://www.modelscope.cn/models/unsloth/Qwen3.5-0.8B-GGUF/resolve/master/Qwen3.5-0.8B-Q4_K_M.gguf",
+                expectedSize = 532_517_120L,
             ),
         ),
         approxSizeLabel = "约 0.6 GB",
