@@ -89,7 +89,7 @@ bash scripts/fetch_models.sh
 ./gradlew :app:assembleDebug
 ```
 
-`scripts/fetch_models.sh` 默认从魔搭社区拉取单文件，失败时回退 Hugging Face / GitHub Releases。
+`scripts/fetch_models.sh` 只从魔搭社区拉取模型文件。
 
 安装 NDK 后，Gradle 会先执行 `scripts/fetch_llama_cpp.sh`，拉取固定版本 **llama.cpp v1.2.0**（含 MiniCPM5 `tokenizer.ggml.pre=minicpm5` 支持），再把真实推理引擎静态链接进 `libyimi_llama.so`。CMake 在找不到 llama.cpp 时会直接失败，不再编译只能返回空结果的桩库。
 
@@ -141,7 +141,7 @@ assets/models/llm/MiniCPM5-2B-Q4_K_M.gguf
 - SenseVoice-Small INT8（约 228MB）
 - MiniCPM5-2B (Q4_K_M)（约 1.56GB）
 
-支持一键下载全部、实时进度（已下载 / 总大小、百分比、速率）、暂停后续传、失败重试、删除重下。下载写入 `.part` 临时文件，校验大小与 SHA-256 后原子重命名。主源为魔搭社区，失败时自动切换 Hugging Face；SenseVoice 还可回退 GitHub Releases 压缩包。
+支持一键下载全部、实时进度（已下载 / 总大小、百分比、速率）、暂停后续传、失败重试、删除重下。下载写入 `.part` 临时文件，校验大小与 SHA-256 后原子重命名。模型下载统一使用魔搭社区。
 
 实测直连（HTTP 200，支持 `Range` / `Accept-Ranges: bytes`）：
 
@@ -153,16 +153,6 @@ curl -I -L "https://www.modelscope.cn/models/OpenBMB/MiniCPM5-2B-GGUF/resolve/ma
 # SenseVoice-Small INT8 单文件，避免手机端解压 tar.bz2
 curl -I -L "https://www.modelscope.cn/models/poloniumrock/SenseVoiceSmallOnnx/resolve/master/model.int8.onnx"
 curl -I -L "https://www.modelscope.cn/models/poloniumrock/SenseVoiceSmallOnnx/resolve/master/tokens.txt"
-```
-
-备用源：
-
-```bash
-# MiniCPM Hugging Face
-wget https://huggingface.co/openbmb/MiniCPM5-2B-GGUF/resolve/main/MiniCPM5-2B-Q4_K_M.gguf
-
-# SenseVoice GitHub Releases 压缩包
-wget https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2
 ```
 
 ### adb push（推荐无网环境）

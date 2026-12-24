@@ -28,12 +28,13 @@ class ModelDownloadStatusTest {
     }
 
     @Test
-    fun catalogPrefersModelScopeAndKeepsFallbacks() {
+    fun catalogUsesModelScopeForEveryModelSource() {
         assertTrue(ModelCatalog.ASR.files[0].url.contains("modelscope.cn"))
         assertTrue(ModelCatalog.ASR.files[1].url.contains("modelscope.cn"))
         assertTrue(ModelCatalog.LLM_MINICPM.files[0].url.contains("modelscope.cn"))
-        assertTrue(ModelCatalog.LLM_MINICPM.files[0].fallbackUrls.any { it.contains("huggingface.co") })
-        assertTrue(ModelCatalog.ASR.archiveFallbacks.any { it.url.contains("github.com") })
+        assertTrue(ModelCatalog.ALL.flatMap { it.files }.all { file ->
+            file.sources.all { it.contains("modelscope.cn") }
+        })
         assertEquals(1_561_318_368L, ModelCatalog.MINICPM_SIZE)
         assertEquals(
             "ec2d5801640099e97d8d7e8003ad4d81f336e757811f03a26173dddf386602fd",

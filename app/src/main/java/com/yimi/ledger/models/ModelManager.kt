@@ -2,19 +2,13 @@ package com.yimi.ledger.models
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
-import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
-import java.io.BufferedInputStream
 import java.io.File
-import java.io.FileOutputStream
-import kotlin.coroutines.coroutineContext
 
 data class ModelUiState(
     val spec: ModelSpec,
@@ -273,9 +267,6 @@ class ModelManager(
                     throw paused
                 } catch (cancelled: DownloadCancelledException) {
                     throw cancelled
-                } catch (directError: Throwable) {
-                    if (spec.archiveFallbacks.isEmpty()) throw directError
-                    downloadArchiveFallback(spec, destDir)
                 }
                 spec.files.forEach { file ->
                     val out = File(destDir, file.fileName)
@@ -338,59 +329,6 @@ class ModelManager(
             control = control,
         ) { progress ->
             publishFileProgress(spec, destDir, file, progress)
-        }
-    }
-
-    private suspend fun downloadArchiveFallback(spec: ModelSpec, destDir: File) {
-        val fallback = spec.archiveFallbacks.first()
-        update(spec.id) { it.copy(message = "主源不可用，改用 GitHub Releases 压缩包") }
-        val archive = File(context.cacheDir, spec.id + ".tar.bz2")
-        downloader.download(
-            urls = listOf(fallback.url),
-            dest = archive,
-            control = control,
-        ) { progress ->
-            update(spec.id) {
-                it.copy(
-                    downloading = true,
-                    progress = progress.fraction * 0.9f,
-                    downloadedBytes = progress.downloadedBytes,
-                    totalBytes = progress.totalBytes,
-                    bytesPerSecond = progress.bytesPerSecond,
-                    verifying = progress.verifying,
-                    phase = if (progress.verifying) ModelPhase.VERIFYING else ModelPhase.DOWNLOADING,
-                    statusLabel = ModelDownloadStatus.label(
-                        if (progress.verifying) ModelPhase.VERIFYING else ModelPhase.DOWNLOADING,
-                        ((progress.fraction * 0.9f) * 100).toInt(),
-                    ),
-                    message = "正在下载 GitHub 备用压缩包 ${progress.percent}%",
-                )
-            }
-        }
-        update(spec.id) { it.copy(message = "正在解压模型", progress = 0.95f) }
-        val needed = fallback.entries.keys
-        BufferedInputStream(archive.inputStream()).use { fileIn ->
-            BZip2CompressorInputStream(fileIn).use { bz ->
-                TarArchiveInputStream(bz).use { tar ->
-                    while (true) {
-                        coroutineContext.ensureActive()
-                        control.throwIfStopped()
-                        val entry = tar.nextEntry ?: break
-                        val name = File(entry.name).name
-                        if (!entry.isDirectory && name in needed) {
-                            val destName = fallback.entries.getValue(name)
-                            val tmp = File(destDir, "$destName.extracting")
-                            FileOutputStream(tmp).use { out -> tar.copyTo(out) }
-                            ModelDownloader.atomicReplace(tmp, File(destDir, destName))
-                        }
-                    }
-                }
-            }
-        }
-        archive.delete()
-        spec.files.forEach { file ->
-            val out = File(destDir, file.fileName)
-            if (!out.exists() || out.length() == 0L) error("解压后缺少 ${file.fileName}")
         }
     }
 
