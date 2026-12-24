@@ -242,7 +242,7 @@ class ModelManager(
     }
 
     suspend fun downloadAll() {
-        ModelCatalog.ALL.forEach { spec ->
+        listOf(ModelCatalog.ASR, ModelCatalog.LLM_MINICPM).forEach { spec ->
             val current = _states.value.find { it.spec.id == spec.id }
             if (current?.installed == true) return@forEach
             download(spec)

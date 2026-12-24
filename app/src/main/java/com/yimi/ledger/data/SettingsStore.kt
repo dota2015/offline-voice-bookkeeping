@@ -22,6 +22,7 @@ data class AppSettings(
     val webDav: WebDavConfig = WebDavConfig(),
     val paymentListenerEnabled: Boolean = false,
     val currentLedgerId: Long = 1L,
+    val selectedLlmModelId: String = "minicpm5-2b-q4km",
 )
 
 class SettingsStore(private val context: Context) {
@@ -35,6 +36,7 @@ class SettingsStore(private val context: Context) {
             ),
             paymentListenerEnabled = prefs[KEY_PAY] ?: false,
             currentLedgerId = prefs[KEY_LEDGER] ?: 1L,
+            selectedLlmModelId = prefs[KEY_LLM] ?: DEFAULT_LLM,
         )
     }
 
@@ -55,6 +57,11 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { it[KEY_LEDGER] = id }
     }
 
+    suspend fun setSelectedLlmModel(id: String) {
+        context.dataStore.edit { it[KEY_LLM] = id }
+        context.getSharedPreferences(MODEL_PREFS, Context.MODE_PRIVATE).edit().putString(MODEL_KEY, id).apply()
+    }
+
     companion object {
         private val KEY_URL = stringPreferencesKey("webdav_url")
         private val KEY_USER = stringPreferencesKey("webdav_user")
@@ -62,5 +69,9 @@ class SettingsStore(private val context: Context) {
         private val KEY_AUTO = booleanPreferencesKey("webdav_auto")
         private val KEY_PAY = booleanPreferencesKey("payment_listener")
         private val KEY_LEDGER = longPreferencesKey("current_ledger")
+        private val KEY_LLM = stringPreferencesKey("selected_llm_model")
+        const val DEFAULT_LLM = "minicpm5-2b-q4km"
+        const val MODEL_PREFS = "selected_model"
+        const val MODEL_KEY = "llm_id"
     }
 }

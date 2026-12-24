@@ -223,6 +223,23 @@ private fun DraftEditor(
                 selected = item.category,
                 onSelect = { onChange(item.copy(category = it)) },
             )
+            BasicTextField(
+                value = item.subcategory.orEmpty(),
+                onValueChange = { onChange(item.copy(subcategory = it.ifBlank { null })) },
+                singleLine = true,
+                cursorBrush = SolidColor(Ink),
+                textStyle = TextStyle(color = Ink, fontSize = 14.sp, fontFamily = CjkSans),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SurfaceWhite)
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                decorationBox = { inner ->
+                    if (item.subcategory.isNullOrBlank()) Text("使用对象（可选，例如：妹妹）", color = InkTertiary, fontSize = 14.sp)
+                    inner()
+                },
+            )
         }
         if (accounts.isNotEmpty()) {
             Text(if (item.type == Categories.TYPE_TRANSFER) "转出账户" else "账户", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))

@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
                 val modelStates by container.modelManager.states.collectAsState()
                 val accounts by container.books.observeAccounts().collectAsState(initial = emptyList())
                 val asrReady = modelStates.find { it.spec.id == com.yimi.ledger.models.ModelCatalog.ASR.id }?.installed == true
-                val llmReady = modelStates.find { it.spec.id == com.yimi.ledger.models.ModelCatalog.LLM_MINICPM.id }?.installed == true
+                val llmReady = modelStates.any { it.spec.relativeDir == "models/llm" && it.installed }
                 LaunchedEffect(init.done, asrReady) { voiceViewModel.refreshAsrHint() }
                 if (!init.done || init.running) {
                     BundledInitOverlay(init)

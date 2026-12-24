@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,7 +60,6 @@ fun AssetsScreen() {
     val scope = rememberCoroutineScope()
     var transferOpen by remember { mutableStateOf(false) }
     var calibrate by remember { mutableStateOf<AccountEntity?>(null) }
-    var edit by remember { mutableStateOf<AccountEntity?>(null) }
 
     Column(
         Modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState()).padding(16.dp),
@@ -81,9 +81,6 @@ fun AssetsScreen() {
         }
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ActionChip("记一笔转账") { transferOpen = true }
-            ActionChip("新增账户") {
-                edit = AccountEntity(name = "新账户", kind = AccountKind.FUND)
-            }
         }
         AccountGroup("资金账户", overview.accounts.filter { it.account.kind == AccountKind.FUND }, onCalibrate = { calibrate = it })
         AccountGroup("信用账户", overview.accounts.filter { it.account.kind == AccountKind.CREDIT }, onCalibrate = { calibrate = it })
@@ -92,26 +89,23 @@ fun AssetsScreen() {
     }
 
     if (transferOpen) {
-        var amount by remember { mutableStateOf("500") }
-        var from by remember { mutableStateOf(accounts.firstOrNull()?.name ?: "储蓄卡") }
-        var to by remember { mutableStateOf(accounts.getOrNull(1)?.name ?: "微信") }
+        var amount by remember { mutableStateOf("") }
+        var from by remember { mutableStateOf(accounts.firstOrNull()?.name.orEmpty()) }
+        var to by remember { mutableStateOf(accounts.getOrNull(1)?.name.orEmpty()) }
         AlertDialog(
             onDismissRequest = { transferOpen = false },
             title = { Text("转账", fontWeight = FontWeight.Bold) },
             text = {
-                Column {
-                    Text("从 $from 到 $to", color = InkSecondary)
-                    androidx.compose.foundation.text.BasicTextField(value = amount, onValueChange = { amount = it })
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
-                        accounts.take(4).forEach { account ->
-                            Text(account.name, modifier = Modifier.clickable { from = account.name }.padding(4.dp), color = Ink)
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        accounts.take(4).forEach { account ->
-                            Text(account.name, modifier = Modifier.clickable { to = account.name }.padding(4.dp), color = InkSecondary)
-                        }
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = amount,
+                        onValueChange = { amount = it },
+                        label = { Text("转账金额") },
+                        prefix = { Text("¥") },
+                        singleLine = true,
+                    )
+                    AccountPicker("转出账户", from, accounts) { from = it }
+                    AccountPicker("转入账户", to, accounts) { to = it }
                 }
             },
             confirmButton = {
@@ -120,6 +114,7 @@ fun AssetsScreen() {
                         val value = amount.toDoubleOrNull() ?: return@launch
                         val fromId = accounts.find { it.name == from }?.id
                         val toId = accounts.find { it.name == to }?.id
+                        if (fromId == null || toId == null || fromId == toId) return@launch
                         val ledgerId = app.container.settings.settings.first().currentLedgerId
                         app.container.repository.insert(
                             TransactionEntity(
@@ -144,12 +139,19 @@ fun AssetsScreen() {
     }
 
     calibrate?.let { account ->
-        var value by remember { mutableStateOf("") }
+        var value by remember(account.id) { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { calibrate = null },
             title = { Text("余额校准", fontWeight = FontWeight.Bold) },
             text = {
-                androidx.compose.foundation.text.BasicTextField(value = value, onValueChange = { value = it })
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = { value = it },
+                    label = { Text("校准后的余额") },
+                    prefix = { Text("¥") },
+                    supportingText = { Text("请输入该账户当前真实余额") },
+                    singleLine = true,
+                )
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -164,40 +166,33 @@ fun AssetsScreen() {
         )
     }
 
-    edit?.let { account ->
-        var name by remember { mutableStateOf(account.name) }
-        var initial by remember { mutableStateOf(account.initialBalance.toString()) }
-        AlertDialog(
-            onDismissRequest = { edit = null },
-            title = { Text(if (account.id == 0L) "新增账户" else "编辑账户", fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
-                    androidx.compose.foundation.text.BasicTextField(value = name, onValueChange = { name = it })
-                    androidx.compose.foundation.text.BasicTextField(value = initial, onValueChange = { initial = it })
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        app.container.books.saveAccount(
-                            account.copy(name = name, initialBalance = initial.toDoubleOrNull() ?: 0.0),
-                        )
-                        edit = null
-                    }
-                }) { Text("保存", color = Ink) }
-            },
-            dismissButton = {
-                Row {
-                    if (account.id != 0L) {
-                        TextButton(onClick = {
-                            scope.launch { app.container.books.archiveAccount(account.id); edit = null }
-                        }) { Text("归档", color = InkSecondary) }
-                    }
-                    TextButton(onClick = { edit = null }) { Text("取消", color = InkSecondary) }
-                }
-            },
-            containerColor = SurfaceWhite,
-        )
+
+}
+
+
+@Composable
+private fun AccountPicker(
+    label: String,
+    selected: String,
+    accounts: List<AccountEntity>,
+    onSelect: (String) -> Unit,
+) {
+    Column {
+        Text(label, color = InkSecondary, fontSize = 12.sp)
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            accounts.filter { !it.archived }.forEach { account ->
+                Text(
+                    account.name,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (account.name == selected) Ink else Color(0xFFF3F4F6))
+                        .clickable { onSelect(account.name) }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    color = if (account.name == selected) Color.White else Ink,
+                    fontSize = 12.sp,
+                )
+            }
+        }
     }
 }
 

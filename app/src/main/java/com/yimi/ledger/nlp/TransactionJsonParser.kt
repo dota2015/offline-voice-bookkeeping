@@ -46,7 +46,8 @@ class TransactionJsonParser(
         val category = Categories.normalize(type, readString(obj, "category").orEmpty().ifBlank { "其他" })
         val date = normalizeDate(readString(obj, "date"), today)
         val note = readString(obj, "note").orEmpty()
-        return ParsedTransaction(amount, type, category, date, note).sanitized()
+        val subcategory = readString(obj, "subcategory").orEmpty().trim().ifBlank { null }
+        return ParsedTransaction(amount, type, category, date, note, subcategory = subcategory).sanitized()
     }
 
     private fun readAmount(obj: JsonObject): Double? {

@@ -111,5 +111,37 @@ object ModelCatalog {
         adbHint = "adb push MiniCPM5-2B-Q4_K_M.gguf /sdcard/Android/data/com.yimi.ledger/files/models/llm/",
     )
 
-    val ALL = listOf(ASR, LLM_MINICPM)
+    val LLM_MINICPM_1B = ModelSpec(
+        id = "minicpm5-1b-q4km",
+        displayName = "MiniCPM5-1B（均衡）",
+        relativeDir = "models/llm",
+        files = listOf(
+            ModelFile(
+                fileName = "MiniCPM5-1B-Q4_K_M.gguf",
+                url = "https://huggingface.co/openbmb/MiniCPM5-1B-GGUF/resolve/main/MiniCPM5-1B-Q4_K_M.gguf",
+                fallbackUrls = listOf(
+                    "https://www.modelscope.cn/models/OpenBMB/MiniCPM5-1B-GGUF/resolve/master/MiniCPM5-1B-Q4_K_M.gguf",
+                ),
+            ),
+        ),
+        approxSizeLabel = "约 0.8 GB",
+        adbHint = "adb push MiniCPM5-1B-Q4_K_M.gguf /sdcard/Android/data/com.yimi.ledger/files/models/llm/",
+    )
+
+    val LLM_QWEN35_0_8B = ModelSpec(
+        id = "qwen3.5-0.8b-q4km",
+        displayName = "Qwen3.5 0.8B（轻量）",
+        relativeDir = "models/llm",
+        files = listOf(
+            ModelFile(
+                fileName = "Qwen3.5-0.8B-Q4_K_M.gguf",
+                url = "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf",
+            ),
+        ),
+        approxSizeLabel = "约 0.6 GB",
+        adbHint = "adb push Qwen3.5-0.8B-Q4_K_M.gguf /sdcard/Android/data/com.yimi.ledger/files/models/llm/",
+    )
+
+    val LLM_CHOICES = listOf(LLM_QWEN35_0_8B, LLM_MINICPM_1B, LLM_MINICPM)
+    val ALL = listOf(ASR) + LLM_CHOICES
 }

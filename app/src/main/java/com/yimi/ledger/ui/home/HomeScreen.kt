@@ -232,7 +232,7 @@ fun HomeScreen(
                 Text(it, color = InkSecondary, fontSize = 12.sp, maxLines = 2, modifier = Modifier.padding(top = 8.dp))
             }
             LazyColumn(
-                modifier = Modifier.weight(1f).padding(bottom = 156.dp),
+                modifier = Modifier.weight(1f).padding(bottom = 104.dp),
                 contentPadding = PaddingValues(top = 14.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -251,7 +251,7 @@ fun HomeScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(bottom = 14.dp),
+                    .padding(bottom = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (voice.phase != VoicePhase.IDLE && voice.phase != VoicePhase.CONFIRM) {
@@ -290,7 +290,7 @@ fun HomeScreen(
                                 },
                             )
                         }
-                        .padding(horizontal = 22.dp, vertical = 14.dp),
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -449,7 +449,14 @@ fun HomeScreen(
                 ConfirmSheet(
                     rawText = entity.rawText.orEmpty(),
                     drafts = listOf(
-                        ParsedTransaction(entity.amount, entity.type, entity.category, entity.date, entity.note),
+                        ParsedTransaction(
+                            entity.amount,
+                            entity.type,
+                            entity.category,
+                            entity.date,
+                            entity.note,
+                            subcategory = entity.subcategory,
+                        ),
                     ),
                     onChange = { list ->
                         val first = list.first()
@@ -459,6 +466,7 @@ fun HomeScreen(
                             category = first.category,
                             date = first.date,
                             note = first.note,
+                            subcategory = first.subcategory,
                         )
                     },
                     onSave = {
@@ -626,7 +634,13 @@ private fun TransactionRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(item.note.ifBlank { item.category }, fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 15.sp)
-            Text(item.category, color = InkSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
+            Text(
+                listOfNotNull(item.category, item.subcategory?.takeIf { it.isNotBlank() }?.let { "对象：$it" }).joinToString(" · "),
+                color = InkSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
         Text(
             (if (item.type == "income") "+" else "-") + moneyYuan(item.amount),

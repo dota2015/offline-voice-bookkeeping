@@ -11,7 +11,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -72,10 +75,15 @@ fun CategoryScreen(onBack: () -> Unit) {
     val app = LocalContext.current.applicationContext as LedgerApp
     val cats by app.container.books.observeCategories().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
+    var addOpen by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
+    var newType by remember { mutableStateOf(Categories.TYPE_EXPENSE) }
     ManageScaffold("分类", onBack) {
-        Text("新增支出分类", color = Ink, modifier = Modifier.clickable {
-            scope.launch { app.container.books.saveCategory(CategoryEntity(name = "自定义", type = Categories.TYPE_EXPENSE, sortOrder = cats.size)) }
-        })
+        Text("+ 新增分类", color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable {
+            newName = ""
+            newType = Categories.TYPE_EXPENSE
+            addOpen = true
+        }.padding(vertical = 8.dp))
         cats.filter { it.parentId == null }.forEach { cat ->
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 Text("${cat.name} · ${if (cat.type == "income") "收入" else "支出"}", modifier = Modifier.weight(1f), color = Ink)
@@ -84,6 +92,39 @@ fun CategoryScreen(onBack: () -> Unit) {
                 if (!cat.builtin) Text("删除", color = InkSecondary, modifier = Modifier.clickable { scope.launch { app.container.books.deleteCategory(cat.id) } })
             }
         }
+    }
+    if (addOpen) {
+        AlertDialog(
+            onDismissRequest = { addOpen = false },
+            title = { Text("新增分类", fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        label = { Text("分类名称") },
+                        placeholder = { Text("例如：宠物、教育") },
+                        singleLine = true,
+                    )
+                    Row(Modifier.padding(top = 12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                        Text("支出", color = if (newType == Categories.TYPE_EXPENSE) Ink else InkSecondary, modifier = Modifier.clickable { newType = Categories.TYPE_EXPENSE }.padding(8.dp))
+                        Text("收入", color = if (newType == Categories.TYPE_INCOME) Ink else InkSecondary, modifier = Modifier.clickable { newType = Categories.TYPE_INCOME }.padding(8.dp))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newName.isNotBlank(),
+                    onClick = {
+                        scope.launch {
+                            app.container.books.saveCategory(CategoryEntity(name = newName.trim(), type = newType, sortOrder = cats.size))
+                            addOpen = false
+                        }
+                    },
+                ) { Text("保存", color = Ink) }
+            },
+            dismissButton = { TextButton(onClick = { addOpen = false }) { Text("取消", color = InkSecondary) } },
+        )
     }
 }
 

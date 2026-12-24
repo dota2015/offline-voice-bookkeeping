@@ -30,6 +30,7 @@ data class ParsedTransaction(
             category = Categories.normalize(safeType, category),
             date = date.ifBlank { "" },
             note = note.trim(),
+            subcategory = subcategory?.trim()?.ifBlank { null },
             account = account?.trim()?.ifBlank { null },
             targetAccount = targetAccount?.trim()?.ifBlank { null },
             currency = currency.ifBlank { "CNY" }.uppercase(),

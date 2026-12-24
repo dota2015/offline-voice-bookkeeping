@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yimi.ledger.LedgerApp
+import com.yimi.ledger.data.AppSettings
 import com.yimi.ledger.models.ModelCatalog
 import com.yimi.ledger.models.ModelManager
 import com.yimi.ledger.models.ModelPaths
@@ -60,8 +61,10 @@ fun ModelsScreen(
     val selfTestText = selfTest.resultText
     val selfTestStage = selfTest.stage
     val selfTestElapsed = selfTest.elapsedMs
+    val settings by app.container.settings.settings.collectAsState(initial = AppSettings())
     val anyDownloading = states.any { it.downloading }
-    val allReady = states.all { it.installed }
+    val allReady = states.firstOrNull { it.spec.id == ModelCatalog.ASR.id }?.installed == true &&
+        states.any { it.spec.relativeDir == "models/llm" && it.installed }
     Column(
         Modifier
             .fillMaxSize()
@@ -87,7 +90,7 @@ fun ModelsScreen(
             if (manager.bundledPresent()) {
                 "当前安装包已内置权重。首次启动会解压到本地；也可改为在线下载或自定义替换。"
             } else {
-                "默认安装包为瘦身版，不含 1.8GB 权重。下载完成后，语音识别与记账全程离线。"
+            "默认安装包为瘦身版，不含模型权重。可在下方选择 Qwen3.5 0.8B、MiniCPM5-1B 或原有 MiniCPM5-2B。下载完成后，语音识别与记账全程离线。"
             },
             color = InkSecondary,
             modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
@@ -154,6 +157,10 @@ fun ModelsScreen(
             ModelCard(
                 state = state,
                 initRunning = init.running,
+                selected = state.spec.id == settings.selectedLlmModelId,
+                onSelect = if (state.spec.relativeDir == "models/llm") {
+                    { scope.launch { app.container.settings.setSelectedLlmModel(state.spec.id) } }
+                } else null,
                 onDownload = { scope.launch { runCatching { manager.download(state.spec) } } },
                 onPause = { manager.pause() },
                 onDelete = { manager.delete(state.spec) },
@@ -173,6 +180,8 @@ fun ModelsScreen(
 private fun ModelCard(
     state: ModelUiState,
     initRunning: Boolean,
+    selected: Boolean,
+    onSelect: (() -> Unit)?,
     onDownload: () -> Unit,
     onPause: () -> Unit,
     onDelete: () -> Unit,
@@ -190,10 +199,13 @@ private fun ModelCard(
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(state.spec.displayName, fontWeight = FontWeight.SemiBold, color = Ink)
-            StatusPill(
-                state.statusLabel.ifBlank { if (state.installed) "已就绪" else "未下载" },
-                ready = ready,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (selected) StatusPill("当前使用", ready = true)
+                StatusPill(
+                    state.statusLabel.ifBlank { if (state.installed) "已就绪" else "未下载" },
+                    ready = ready,
+                )
+            }
         }
         Text(
             state.spec.approxSizeLabel + " · 已占用 " + ModelPaths.formatSize(state.bytesOnDisk),
@@ -216,6 +228,9 @@ private fun ModelCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(top = 12.dp),
         ) {
+            if (onSelect != null && state.installed) {
+                YimiActionButton(if (selected) "已选用" else "使用此模型", filled = selected, onClick = onSelect)
+            }
             if (state.bundled) {
                 YimiActionButton("重新解压", filled = true, enabled = !initRunning && !state.downloading, onClick = onReextract)
             }

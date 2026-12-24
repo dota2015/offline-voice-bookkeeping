@@ -1,6 +1,7 @@
 package com.yimi.ledger.models
 
 import android.content.Context
+import com.yimi.ledger.data.SettingsStore
 import java.io.File
 
 object ModelPaths {
@@ -12,10 +13,15 @@ object ModelPaths {
 
     fun llmModel(context: Context): File? {
         val dir = llmDir(context)
-        val preferred = listOf(
+        val selected = context.getSharedPreferences(SettingsStore.MODEL_PREFS, Context.MODE_PRIVATE)
+            .getString(SettingsStore.MODEL_KEY, SettingsStore.DEFAULT_LLM)
+        val selectedFile = ModelCatalog.LLM_CHOICES.firstOrNull { it.id == selected }
+            ?.files?.firstOrNull()?.fileName
+        val preferred = listOfNotNull(
+            selectedFile,
             "MiniCPM5-2B-Q4_K_M.gguf",
-            "qwen2.5-1.5b-instruct-q4_k_m.gguf",
-            "qwen2.5-3b-instruct-q4_k_m.gguf",
+            "MiniCPM5-1B-Q4_K_M.gguf",
+            "Qwen3.5-0.8B-Q4_K_M.gguf",
         )
         preferred.map { File(dir, it) }.firstOrNull { file ->
             val expected = if (file.name == "MiniCPM5-2B-Q4_K_M.gguf") ModelCatalog.MINICPM_SIZE else 0L

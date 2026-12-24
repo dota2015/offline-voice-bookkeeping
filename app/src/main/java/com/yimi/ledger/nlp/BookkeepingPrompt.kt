@@ -10,7 +10,7 @@ object BookkeepingPrompt {
         val today = dateTable.iso("今天") ?: dateTable.today.toString()
         val yesterday = dateTable.iso("昨天") ?: dateTable.today.minusDays(1).toString()
         val instruction = """
-解析记账，只输出 JSON 数组。字段 amount,type,category,date,note。
+解析记账，只输出 JSON 数组。字段 amount,type,category,date,note,subcategory。subcategory 填写使用对象，例如“妹妹买玩具36”中的“妹妹”，没有对象时填空字符串。
 type 为 expense、income 或 transfer。
 支出分类：餐饮、交通、购物、娱乐、居住、医疗、通讯、其他。
 收入分类：工资、兼职、红包、理财、其他。

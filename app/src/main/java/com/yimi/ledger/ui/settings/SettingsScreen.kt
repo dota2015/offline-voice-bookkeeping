@@ -243,8 +243,8 @@ fun SettingsScreen(
         SectionLabel("快捷记账")
         GroupCard {
             SettingsRow(
-                title = "支付通知自动记账（微信 / 支付宝）",
-                subtitle = "开启后弹出确认，不会自动入账",
+                title = "支付通知识别（微信 / 支付宝）",
+                subtitle = "是真实的通知监听功能。识别到金额后只生成待确认草稿，不会自动入账",
                 trailing = {
                     YimiSwitch(
                         checked = settings.paymentListenerEnabled,
