@@ -124,24 +124,10 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    home.currentLedgerName,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(SurfaceWhite)
-                        .border(1.dp, Hairline, RoundedCornerShape(999.dp))
-                        .clickable {
-                            val ids = home.ledgers.map { it.id }
-                            if (ids.isNotEmpty()) {
-                                val idx = ids.indexOf(home.currentLedgerId).let { if (it < 0) 0 else it }
-                                homeViewModel.switchLedger(ids[(idx + 1) % ids.size])
-                            }
-                        }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    color = Ink,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                )
+                Column {
+                    Text("霞姐记账", color = Ink, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                    Text(home.currentLedgerName, color = InkTertiary, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                }
                 Text(
                     if (home.calendarMode) "列表" else "日历",
                     modifier = Modifier
@@ -232,7 +218,7 @@ fun HomeScreen(
                 Text(it, color = InkSecondary, fontSize = 12.sp, maxLines = 2, modifier = Modifier.padding(top = 8.dp))
             }
             LazyColumn(
-                modifier = Modifier.weight(1f).padding(bottom = 104.dp),
+                modifier = Modifier.weight(1f).padding(bottom = 76.dp),
                 contentPadding = PaddingValues(top = 14.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -275,7 +261,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .shadow(10.dp, RoundedCornerShape(999.dp), ambientColor = Color(0x22111827), spotColor = Color(0x33111827))
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Ink)
+                        .background(ExpenseRed)
                         .pointerInput(asrReady, llmReady) {
                             detectTapGestures(
                                 onPress = {
@@ -309,7 +295,7 @@ fun HomeScreen(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Outlined.Keyboard, contentDescription = "文字记账", tint = Ink)
+                    Icon(Icons.Outlined.Keyboard, contentDescription = "文字记账", tint = ExpenseRed)
                 }
             }
             voice.error?.let {
@@ -492,7 +478,7 @@ private fun HeroCard(
 ) {
     YimiCard(modifier = Modifier.padding(top = 14.dp).clickable(onClick = onOpenBudget), radius = 20.dp) {
         Text("本月支出", color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        MoneyText(expense, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+        MoneyText(expense, color = ExpenseRed, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
         HorizontalDivider(Modifier.padding(vertical = 14.dp), color = DividerSoft)
         Row(Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
@@ -525,7 +511,7 @@ private fun HeroCard(
                         .fillMaxWidth(pct)
                         .height(6.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .background(if (budget.overspent) ExpenseRed else Ink),
+                        .background(if (budget.overspent) ExpenseRed else IncomeGreen),
                 )
             }
         } else {

@@ -10,19 +10,20 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-val Bg = Color(0xFFF5F6F8)
-val SurfaceWhite = Color(0xFFFFFFFF)
-val Hairline = Color(0xFFECEEF2)
-val DividerSoft = Color(0xFFF2F4F7)
-val FillMuted = Color(0xFFF8F9FB)
-val QuoteFill = Color(0xFFF3F4F6)
-val Ink = Color(0xFF111827)
-val InkSecondary = Color(0xFF4B5563)
-val InkTertiary = Color(0xFF6B7280)
-val ExpenseRed = Color(0xFFDC2626)
-val IncomeGreen = Color(0xFF059669)
-val ReadyGreen = Color(0xFF059669)
-val ReadyGreenBg = Color(0xFFD1FAE5)
+// C 方案的暖米色生活账本色板。所有页面共享这一组颜色，避免设置、统计和明细各自使用一套视觉语言。
+val Bg = Color(0xFFFFF8F0)
+val SurfaceWhite = Color(0xFFFFFCF7)
+val Hairline = Color(0xFFF1E4D6)
+val DividerSoft = Color(0xFFF5E9DD)
+val FillMuted = Color(0xFFFFF1E5)
+val QuoteFill = Color(0xFFFFEBDD)
+val Ink = Color(0xFF4A2718)
+val InkSecondary = Color(0xFF765B4A)
+val InkTertiary = Color(0xFFA68C78)
+val ExpenseRed = Color(0xFFF06B57)
+val IncomeGreen = Color(0xFF839E3E)
+val ReadyGreen = Color(0xFF6F8C31)
+val ReadyGreenBg = Color(0xFFE8F0CF)
 
 // Compatibility aliases used by older call sites.
 val Cream = Bg
@@ -43,12 +44,12 @@ val TabularFigures = TextStyle(
 private val LightColors = lightColorScheme(
     primary = Ink,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFF3F4F6),
+    primaryContainer = Color(0xFFFFEBDD),
     onPrimaryContainer = Ink,
     secondary = IncomeGreen,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFD1FAE5),
-    onSecondaryContainer = Color(0xFF065F46),
+    secondaryContainer = Color(0xFFE8F0CF),
+    onSecondaryContainer = Color(0xFF536D24),
     tertiary = InkSecondary,
     onTertiary = Color.White,
     tertiaryContainer = QuoteFill,

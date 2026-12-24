@@ -39,9 +39,12 @@ import com.yimi.ledger.data.db.AccountKind
 import com.yimi.ledger.data.db.TransactionEntity
 import com.yimi.ledger.data.model.Categories
 import com.yimi.ledger.ui.theme.Bg
+import com.yimi.ledger.ui.theme.ExpenseRed
+import com.yimi.ledger.ui.theme.FillMuted
 import com.yimi.ledger.ui.theme.Hairline
 import com.yimi.ledger.ui.theme.Ink
 import com.yimi.ledger.ui.theme.InkSecondary
+import com.yimi.ledger.ui.theme.IncomeGreen
 import com.yimi.ledger.ui.theme.MoneyText
 import com.yimi.ledger.ui.theme.SurfaceWhite
 import com.yimi.ledger.ui.theme.YimiCard
@@ -94,7 +97,12 @@ fun AssetsScreen() {
         var to by remember { mutableStateOf(accounts.getOrNull(1)?.name.orEmpty()) }
         AlertDialog(
             onDismissRequest = { transferOpen = false },
-            title = { Text("转账", fontWeight = FontWeight.Bold) },
+            title = {
+                Column {
+                    Text("记一笔转账", fontWeight = FontWeight.Bold)
+                    Text("先选转出账户，再选转入账户", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                }
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -103,9 +111,23 @@ fun AssetsScreen() {
                         label = { Text("转账金额") },
                         prefix = { Text("¥") },
                         singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    AccountPicker("转出账户", from, accounts) { from = it }
-                    AccountPicker("转入账户", to, accounts) { to = it }
+                    TransferEndpoint(
+                        label = "转出账户",
+                        selected = from,
+                        accounts = accounts,
+                        accent = ExpenseRed,
+                        onSelect = { from = it },
+                    )
+                    Text("↓", color = InkSecondary, fontSize = 20.sp, modifier = Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally))
+                    TransferEndpoint(
+                        label = "转入账户",
+                        selected = to,
+                        accounts = accounts,
+                        accent = IncomeGreen,
+                        onSelect = { to = it },
+                    )
                 }
             },
             confirmButton = {
@@ -197,6 +219,27 @@ private fun AccountPicker(
 }
 
 @Composable
+private fun TransferEndpoint(
+    label: String,
+    selected: String,
+    accounts: List<AccountEntity>,
+    accent: Color,
+    onSelect: (String) -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(FillMuted)
+            .padding(10.dp),
+    ) {
+        Text(label, color = accent, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+        Text(selected.ifBlank { "请选择账户" }, color = Ink, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
+        AccountPicker("", selected, accounts, onSelect)
+    }
+}
+
+@Composable
 private fun AccountGroup(
     title: String,
     rows: List<com.yimi.ledger.data.calc.AccountBalance>,
@@ -230,7 +273,7 @@ private fun AccountGroup(
 private fun ActionChip(label: String, onClick: () -> Unit) {
     Text(
         label,
-        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Ink).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(ExpenseRed).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
         color = Color.White,
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,

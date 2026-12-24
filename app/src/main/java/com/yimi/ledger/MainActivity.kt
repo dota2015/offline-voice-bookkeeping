@@ -39,7 +39,6 @@ import com.yimi.ledger.ui.home.HomeViewModel
 import com.yimi.ledger.ui.manage.BudgetScreen
 import com.yimi.ledger.ui.manage.CategoryScreen
 import com.yimi.ledger.ui.manage.CurrencyScreen
-import com.yimi.ledger.ui.manage.LedgerManageScreen
 import com.yimi.ledger.ui.manage.RecurringScreen
 import com.yimi.ledger.ui.models.BundledInitOverlay
 import com.yimi.ledger.ui.models.ModelsScreen
@@ -47,6 +46,7 @@ import com.yimi.ledger.ui.settings.SettingsScreen
 import com.yimi.ledger.ui.stats.StatsScreen
 import com.yimi.ledger.ui.stats.StatsViewModel
 import com.yimi.ledger.ui.theme.Bg
+import com.yimi.ledger.ui.theme.ExpenseRed
 import com.yimi.ledger.ui.theme.Ink
 import com.yimi.ledger.ui.theme.InkSecondary
 import com.yimi.ledger.ui.theme.SurfaceWhite
@@ -84,8 +84,8 @@ class MainActivity : ComponentActivity() {
                     return@YimiTheme
                 }
                 val navColors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = Ink,
-                    selectedTextColor = Ink,
+                    selectedIconColor = ExpenseRed,
+                    selectedTextColor = ExpenseRed,
                     indicatorColor = Color.Transparent,
                     unselectedIconColor = InkSecondary,
                     unselectedTextColor = InkSecondary,
@@ -144,7 +144,6 @@ class MainActivity : ComponentActivity() {
                             Overlay.CATEGORY -> CategoryScreen(onBack = { overlay = null })
                             Overlay.RECURRING -> RecurringScreen(onBack = { overlay = null })
                             Overlay.CURRENCY -> CurrencyScreen(onBack = { overlay = null })
-                            Overlay.LEDGERS -> LedgerManageScreen(onBack = { overlay = null })
                             null -> when (tab) {
                                 Tab.HOME -> HomeScreen(
                                     homeViewModel = homeViewModel,
@@ -164,7 +163,6 @@ class MainActivity : ComponentActivity() {
                                     onOpenCategories = { overlay = Overlay.CATEGORY },
                                     onOpenRecurring = { overlay = Overlay.RECURRING },
                                     onOpenCurrency = { overlay = Overlay.CURRENCY },
-                                    onOpenLedgers = { overlay = Overlay.LEDGERS },
                                     onOpenDiagnostics = { overlay = Overlay.DIAGNOSTICS },
                                 )
                             }
@@ -205,7 +203,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Tab { HOME, STATS, ASSETS, SETTINGS }
-private enum class Overlay { MODELS, DIAGNOSTICS, BUDGET, CATEGORY, RECURRING, CURRENCY, LEDGERS }
+private enum class Overlay { MODELS, DIAGNOSTICS, BUDGET, CATEGORY, RECURRING, CURRENCY }
 
 @Suppress("UNUSED")
 private fun unusedFactory(): ViewModelProvider.Factory? = null

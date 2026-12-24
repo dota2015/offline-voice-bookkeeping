@@ -31,42 +31,42 @@ fun categoryIcon(category: String): ImageVector = when (category) {
 }
 
 fun categoryAccent(category: String): Color = when (category) {
-    "餐饮" -> Color(0xFFD97706)
-    "交通" -> Color(0xFF0284C7)
-    "购物" -> Color(0xFFE11D48)
-    "娱乐" -> Color(0xFF7C3AED)
-    "居住" -> Color(0xFF4F46E5)
-    "医疗" -> Color(0xFF0D9488)
-    "通讯" -> Color(0xFF0891B2)
-    "工资" -> Color(0xFF059669)
-    "兼职" -> Color(0xFF059669)
-    "红包" -> Color(0xFFE11D48)
-    "理财" -> Color(0xFF0284C7)
-    else -> Color(0xFF6B7280)
+    "餐饮" -> Color(0xFFF39A32)
+    "交通" -> Color(0xFF8EAC45)
+    "购物" -> Color(0xFFF06B57)
+    "娱乐" -> Color(0xFFB48752)
+    "居住" -> Color(0xFFD88942)
+    "医疗" -> Color(0xFF7E9B55)
+    "通讯" -> Color(0xFF6E9F8A)
+    "工资" -> Color(0xFF839E3E)
+    "兼职" -> Color(0xFF839E3E)
+    "红包" -> Color(0xFFF06B57)
+    "理财" -> Color(0xFF7E9B55)
+    else -> Color(0xFFA68C78)
 }
 
 fun categoryBadgeBg(category: String): Color = when (category) {
-    "餐饮" -> Color(0xFFFEF3C7)
-    "交通" -> Color(0xFFE0F2FE)
-    "购物" -> Color(0xFFFFE4E6)
-    "娱乐" -> Color(0xFFEDE9FE)
-    "居住" -> Color(0xFFE0E7FF)
-    "医疗" -> Color(0xFFCCFBF1)
-    "通讯" -> Color(0xFFCFFAFE)
-    "工资" -> Color(0xFFD1FAE5)
-    "兼职" -> Color(0xFFD1FAE5)
-    "红包" -> Color(0xFFFFE4E6)
-    "理财" -> Color(0xFFE0F2FE)
-    else -> Color(0xFFF3F4F6)
+    "餐饮" -> Color(0xFFFFE8A8)
+    "交通" -> Color(0xFFE4EDB9)
+    "购物" -> Color(0xFFFFD8CD)
+    "娱乐" -> Color(0xFFF3E2C9)
+    "居住" -> Color(0xFFFFE2C4)
+    "医疗" -> Color(0xFFE0EBCB)
+    "通讯" -> Color(0xFFDCECE1)
+    "工资" -> Color(0xFFE8F0CF)
+    "兼职" -> Color(0xFFE8F0CF)
+    "红包" -> Color(0xFFFFD8CD)
+    "理财" -> Color(0xFFE0EBCB)
+    else -> Color(0xFFF3E8DE)
 }
 
 val ChartPalette = listOf(
-    Color(0xFFF59E0B),
-    Color(0xFF38BDF8),
-    Color(0xFFFB7185),
-    Color(0xFFA78BFA),
-    Color(0xFF818CF8),
-    Color(0xFF2DD4BF),
-    Color(0xFF22D3EE),
-    Color(0xFF34D399),
+    Color(0xFFF06B57),
+    Color(0xFFF39A32),
+    Color(0xFF839E3E),
+    Color(0xFFB48752),
+    Color(0xFFD88942),
+    Color(0xFF6E9F8A),
+    Color(0xFF8EAC45),
+    Color(0xFFCB8F76),
 )

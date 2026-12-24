@@ -1,6 +1,7 @@
 package com.yimi.ledger.ui.manage
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -34,6 +37,9 @@ import com.yimi.ledger.data.db.RecurringKind
 import com.yimi.ledger.data.db.RecurringRuleEntity
 import com.yimi.ledger.data.model.Categories
 import com.yimi.ledger.ui.theme.Bg
+import com.yimi.ledger.ui.theme.ExpenseRed
+import com.yimi.ledger.ui.theme.FillMuted
+import com.yimi.ledger.ui.theme.Hairline
 import com.yimi.ledger.ui.theme.Ink
 import com.yimi.ledger.ui.theme.InkSecondary
 import com.yimi.ledger.ui.theme.YimiCard
@@ -52,19 +58,21 @@ fun BudgetScreen(onBack: () -> Unit) {
     var total by remember { mutableStateOf(budgets.find { it.category.isNullOrBlank() }?.amount?.toString() ?: "3000") }
     ManageScaffold("预算", onBack) {
         Text("当前账本月度总预算", color = InkSecondary)
-        androidx.compose.foundation.text.BasicTextField(value = total, onValueChange = { total = it }, modifier = Modifier.padding(vertical = 8.dp))
-        Text("保存总预算", color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable {
+        ManageField(total, { total = it }, "例如 3000")
+        ActionLabel("保存总预算") {
             scope.launch { total.toDoubleOrNull()?.let { app.container.books.setBudget(settings.currentLedgerId, month, it) } }
-        })
+        }
         Spacer(Modifier.height(16.dp))
         Categories.EXPENSE.forEach { category ->
             var value by remember(category) { mutableStateOf(budgets.find { it.category == category }?.amount?.toString() ?: "") }
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                Text(category, modifier = Modifier.weight(1f), color = Ink)
-                androidx.compose.foundation.text.BasicTextField(value = value, onValueChange = { value = it }, modifier = Modifier.weight(1f))
-                Text("保存", color = Ink, modifier = Modifier.clickable {
+            YimiCard(modifier = Modifier.padding(top = 8.dp), radius = 14.dp) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(category, modifier = Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold)
+                    ManageField(value, { value = it }, "不限", Modifier.weight(1f))
+                    ActionLabel("保存") {
                     scope.launch { value.toDoubleOrNull()?.let { app.container.books.setBudget(settings.currentLedgerId, month, it, category) } }
-                })
+                    }
+                }
             }
         }
     }
@@ -79,17 +87,20 @@ fun CategoryScreen(onBack: () -> Unit) {
     var newName by remember { mutableStateOf("") }
     var newType by remember { mutableStateOf(Categories.TYPE_EXPENSE) }
     ManageScaffold("分类", onBack) {
-        Text("+ 新增分类", color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable {
+        ActionLabel("+ 新增分类") {
             newName = ""
             newType = Categories.TYPE_EXPENSE
             addOpen = true
-        }.padding(vertical = 8.dp))
+        }
         cats.filter { it.parentId == null }.forEach { cat ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Text("${cat.name} · ${if (cat.type == "income") "收入" else "支出"}", modifier = Modifier.weight(1f), color = Ink)
-                Text("↑", modifier = Modifier.clickable { scope.launch { app.container.books.moveCategory(cat.id, -1) } }.padding(horizontal = 8.dp), color = InkSecondary)
-                Text("↓", modifier = Modifier.clickable { scope.launch { app.container.books.moveCategory(cat.id, 1) } }.padding(horizontal = 8.dp), color = InkSecondary)
-                if (!cat.builtin) Text("删除", color = InkSecondary, modifier = Modifier.clickable { scope.launch { app.container.books.deleteCategory(cat.id) } })
+            YimiCard(modifier = Modifier.padding(top = 8.dp), radius = 14.dp) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(cat.name, modifier = Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text(if (cat.type == "income") "收入" else "支出", color = if (cat.type == "income") com.yimi.ledger.ui.theme.IncomeGreen else ExpenseRed, fontSize = 12.sp)
+                    Text("↑", modifier = Modifier.clickable { scope.launch { app.container.books.moveCategory(cat.id, -1) } }.padding(horizontal = 8.dp), color = InkSecondary)
+                    Text("↓", modifier = Modifier.clickable { scope.launch { app.container.books.moveCategory(cat.id, 1) } }.padding(horizontal = 8.dp), color = InkSecondary)
+                    if (!cat.builtin) Text("删除", color = ExpenseRed, modifier = Modifier.clickable { scope.launch { app.container.books.deleteCategory(cat.id) } })
+                }
             }
         }
     }
@@ -135,7 +146,7 @@ fun RecurringScreen(onBack: () -> Unit) {
     val rules by app.container.books.observeRecurring(settings.currentLedgerId).collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     ManageScaffold("周期与分期", onBack) {
-        Text("新增每月房租", color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable {
+        ActionLabel("+ 新增每月房租") {
             scope.launch {
                 app.container.books.saveRule(
                     RecurringRuleEntity(
@@ -151,8 +162,8 @@ fun RecurringScreen(onBack: () -> Unit) {
                     ),
                 )
             }
-        })
-        Text("新增 12 期分期", color = Ink, modifier = Modifier.padding(top = 8.dp).clickable {
+        }
+        ActionLabel("+ 新增 12 期分期", modifier = Modifier.padding(top = 8.dp)) {
             scope.launch {
                 app.container.books.saveRule(
                     RecurringRuleEntity(
@@ -170,12 +181,12 @@ fun RecurringScreen(onBack: () -> Unit) {
                     ),
                 )
             }
-        })
+        }
         rules.forEach { rule ->
             YimiCard(modifier = Modifier.padding(top = 10.dp)) {
                 Text("${rule.note.ifBlank { rule.category }} · ${rule.amount}", color = Ink, fontWeight = FontWeight.SemiBold)
                 Text("${rule.kind} / ${rule.frequency} / 下次 ${rule.nextDate}", color = InkSecondary, fontSize = 12.sp)
-                Text("删除", color = InkSecondary, modifier = Modifier.clickable { scope.launch { app.container.books.deleteRule(rule.id) } })
+                Text("删除", color = ExpenseRed, modifier = Modifier.clickable { scope.launch { app.container.books.deleteRule(rule.id) } })
             }
         }
     }
@@ -190,12 +201,14 @@ fun CurrencyScreen(onBack: () -> Unit) {
         Text("本地离线汇率，可手动修改。1 外币 = ? 人民币", color = InkSecondary)
         rates.forEach { rate ->
             var value by remember(rate.code, rate.rateToCny) { mutableStateOf(rate.rateToCny.toString()) }
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Text("${rate.code} ${rate.name}", modifier = Modifier.weight(1f), color = Ink)
-                androidx.compose.foundation.text.BasicTextField(value = value, onValueChange = { value = it }, modifier = Modifier.weight(1f))
-                Text("保存", color = Ink, modifier = Modifier.clickable {
+            YimiCard(modifier = Modifier.padding(top = 8.dp), radius = 14.dp) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("${rate.code} ${rate.name}", modifier = Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold)
+                    ManageField(value, { value = it }, "汇率", Modifier.weight(1f))
+                    ActionLabel("保存") {
                     scope.launch { value.toDoubleOrNull()?.let { app.container.books.updateRate(rate.code, it) } }
-                })
+                    }
+                }
             }
         }
     }
@@ -226,10 +239,46 @@ fun LedgerManageScreen(onBack: () -> Unit) {
 @Composable
 private fun ManageScaffold(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("‹ 返回", color = Ink, modifier = Modifier.clickable(onClick = onBack).padding(bottom = 8.dp))
+        Text("‹ 返回", color = InkSecondary, modifier = Modifier.clickable(onClick = onBack).padding(bottom = 8.dp))
         Text(title, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Ink)
         Spacer(Modifier.height(12.dp))
         content()
         Spacer(Modifier.height(40.dp))
     }
+}
+
+@Composable
+private fun ManageField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+) {
+    androidx.compose.foundation.text.BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        modifier = modifier
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .background(FillMuted)
+            .border(1.dp, Hairline, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        decorationBox = { inner ->
+            if (value.isBlank()) Text(placeholder, color = InkSecondary, fontSize = 13.sp)
+            inner()
+        },
+    )
+}
+
+@Composable
+private fun ActionLabel(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Text(
+        label,
+        color = ExpenseRed,
+        fontWeight = FontWeight.SemiBold,
+        modifier = modifier
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    )
 }
