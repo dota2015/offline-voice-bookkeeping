@@ -487,18 +487,19 @@ private fun HeroCard(
     budget: com.yimi.ledger.data.calc.BudgetSnapshot?,
     onOpenBudget: () -> Unit,
 ) {
-    YimiCard(modifier = Modifier.padding(top = 14.dp).clickable(onClick = onOpenBudget), radius = 20.dp) {
-        Text("本月支出", color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        MoneyText(expense, color = ExpenseRed, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
-        HorizontalDivider(Modifier.padding(vertical = 14.dp), color = DividerSoft)
-        Row(Modifier.fillMaxWidth()) {
+    YimiCard(modifier = Modifier.padding(top = 12.dp).clickable(onClick = onOpenBudget), radius = 16.dp) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("本月收入", color = InkSecondary, fontSize = 12.sp)
-                MoneyText(income, color = IncomeGreen, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+                Text("本月支出", color = InkSecondary, fontSize = 11.sp)
+                MoneyText(expense, color = ExpenseRed, fontSize = 16.sp, modifier = Modifier.padding(top = 3.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text("本月结余", color = InkSecondary, fontSize = 12.sp)
-                MoneyText(income - expense, color = Ink, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+                Text("本月收入", color = InkSecondary, fontSize = 11.sp)
+                MoneyText(income, color = IncomeGreen, fontSize = 16.sp, modifier = Modifier.padding(top = 3.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text("本月结余", color = InkSecondary, fontSize = 11.sp)
+                MoneyText(income - expense, color = Ink, fontSize = 16.sp, modifier = Modifier.padding(top = 3.dp))
             }
         }
         if (budget != null) {
@@ -507,7 +508,7 @@ private fun HeroCard(
                 "本月预算 ${moneyYuan(budget.totalBudget)} · 剩余 ${moneyYuan(budget.remaining)} · 日均可用 ${moneyYuan(budget.dailyAvailable)}",
                 color = if (budget.overspent) ExpenseRed else InkSecondary,
                 fontSize = 12.sp,
-                modifier = Modifier.padding(top = 12.dp),
+                modifier = Modifier.padding(top = 10.dp),
             )
             Box(
                 Modifier

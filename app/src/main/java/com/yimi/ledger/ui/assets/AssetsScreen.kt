@@ -68,7 +68,10 @@ fun AssetsScreen() {
     Column(
         Modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState()).padding(16.dp),
     ) {
-        Text("资产", fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Ink)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("资产", fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Ink)
+            ActionChip("转账") { transferOpen = true }
+        }
         Column(
             Modifier
                 .fillMaxWidth()
@@ -89,9 +92,6 @@ fun AssetsScreen() {
                     MoneyText(overview.totalLiabilities, color = Color.White, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
                 }
             }
-        }
-        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ActionChip("记一笔转账") { transferOpen = true }
         }
         AccountGroup("资金账户", overview.accounts.filter { it.account.kind == AccountKind.FUND }, onCalibrate = { calibrate = it })
         AccountGroup("信用账户", overview.accounts.filter { it.account.kind == AccountKind.CREDIT }, onCalibrate = { calibrate = it })
