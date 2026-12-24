@@ -83,6 +83,7 @@ fun SettingsScreen(
     val app = context.applicationContext as LedgerApp
     val settings by app.container.settings.settings.collectAsState(initial = com.yimi.ledger.data.AppSettings())
     val modelStates by app.container.modelManager.states.collectAsState()
+    val selectedModel = modelStates.firstOrNull { it.spec.id == settings.selectedLlmModelId }
     val scope = rememberCoroutineScope()
     var url by remember(settings.webDav.url) { mutableStateOf(settings.webDav.url) }
     var user by remember(settings.webDav.username) { mutableStateOf(settings.webDav.username) }
@@ -131,23 +132,16 @@ fun SettingsScreen(
         Text("设置", fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Ink)
         SectionLabel("端侧 AI 模型")
         GroupCard {
-            modelStates.forEachIndexed { index, state ->
-                SettingsRow(
-                    title = state.spec.displayName,
-                    subtitle = state.spec.approxSizeLabel,
-                    trailing = {
-                        StatusPill(
-                            state.statusLabel.ifBlank { if (state.installed) "已就绪" else "未下载" },
-                            ready = state.installed || state.statusLabel == "已内置就绪" || state.statusLabel == "已就绪",
-                        )
-                    },
-                )
-                if (index != modelStates.lastIndex) HairlineDivider()
-            }
+            SettingsRow(
+                title = "当前模型",
+                subtitle = selectedModel?.spec?.displayName ?: "MiniCPM5-2B（效果优先）",
+                trailing = { Text("更换", color = InkSecondary, fontSize = 13.sp) },
+                onClick = onOpenModels,
+            )
             HairlineDivider()
             SettingsRow(
-                title = "下载与管理",
-                subtitle = "下载源：魔搭社区 (ModelScope)",
+                title = "模型下载与管理",
+                subtitle = "Qwen3.5 0.8B、MiniCPM5-1B、MiniCPM5-2B · 魔搭社区",
                 showChevron = true,
                 onClick = onOpenModels,
             )

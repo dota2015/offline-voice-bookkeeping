@@ -218,9 +218,6 @@ fun LedgerManageScreen(onBack: () -> Unit) {
                 Text(ledger.name, modifier = Modifier.weight(1f).clickable {
                     scope.launch { app.container.settings.setCurrentLedger(ledger.id) }
                 }, color = Ink)
-                if (ledger.id != 1L) {
-                    Text("删除", color = InkSecondary, modifier = Modifier.clickable { scope.launch { app.container.books.deleteLedger(ledger.id) } })
-                }
             }
         }
     }

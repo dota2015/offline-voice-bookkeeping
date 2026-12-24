@@ -20,6 +20,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -188,6 +191,7 @@ private fun ModelCard(
     onReextract: () -> Unit,
 ) {
     val ready = state.installed || state.statusLabel == "已内置就绪" || state.statusLabel == "已就绪"
+    var showOfflineImport by remember { mutableStateOf(false) }
     Column(
         Modifier
             .fillMaxWidth()
@@ -251,8 +255,22 @@ private fun ModelCard(
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text("ADB 推送：", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Ink)
-        Text(state.spec.adbHint, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = InkSecondary)
+        Text(
+            if (showOfflineImport) "收起离线导入 ▲" else "离线导入 / ADB ▼",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = InkSecondary,
+            modifier = Modifier.clickable { showOfflineImport = !showOfflineImport },
+        )
+        if (showOfflineImport) {
+            Text(
+                "将模型文件放入 filesDir/models/${if (state.spec.relativeDir.endsWith("asr")) "asr" else "llm"}：",
+                fontSize = 12.sp,
+                color = InkSecondary,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Text(state.spec.adbHint, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = InkSecondary)
+        }
     }
 }
 
