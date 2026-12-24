@@ -139,7 +139,7 @@ fun SettingsScreen(
             )
             HairlineDivider()
             SettingsRow(
-                title = "模型下载与管理",
+                title = "下载与管理",
                 subtitle = "Qwen3.5 0.8B、MiniCPM5-1B、MiniCPM5-2B · 魔搭社区",
                 showChevron = true,
                 onClick = onOpenModels,
@@ -324,7 +324,12 @@ private fun SectionLabel(text: String) {
         color = InkSecondary,
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(top = 18.dp, bottom = 8.dp, start = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(com.yimi.ledger.ui.theme.FillMuted)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(top = 12.dp, bottom = 4.dp),
     )
 }
 

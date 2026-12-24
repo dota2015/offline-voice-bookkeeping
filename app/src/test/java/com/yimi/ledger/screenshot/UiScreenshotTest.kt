@@ -59,14 +59,14 @@ class UiScreenshotTest {
         composeRule.onNodeWithText("按住说话").assertExists()
         composeRule.onNodeWithText("日常账本").assertExists()
         assertTrue(composeRule.onAllNodesWithTextSafe("本月预算") || composeRule.onAllNodesWithTextSafe("点击设置本月预算"))
-        capture("/opt/cursor/artifacts/screen-1-home.png")
+        capture("build/reports/screenshots/screen-1-home.png")
     }
 
     @Test
     fun captureCalendar() {
         composeRule.onNodeWithText("日历").performClick()
         composeRule.waitUntil(8_000) { composeRule.onAllNodesWithTextSafe("账单日历") }
-        capture("/opt/cursor/artifacts/screen-2-calendar.png")
+        capture("build/reports/screenshots/screen-2-calendar.png")
     }
 
     @Test
@@ -74,7 +74,7 @@ class UiScreenshotTest {
         composeRule.onNodeWithText("资产").performClick()
         composeRule.waitUntil(8_000) { composeRule.onAllNodesWithTextSafe("净资产") }
         composeRule.onNodeWithText("资金账户").assertExists()
-        capture("/opt/cursor/artifacts/screen-3-assets.png")
+        capture("build/reports/screenshots/screen-3-assets.png")
     }
 
     @Test
@@ -83,7 +83,7 @@ class UiScreenshotTest {
         composeRule.waitUntil(8_000) { composeRule.onAllNodesWithTextSafe("分类占比") }
         composeRule.waitUntil(8_000) { composeRule.onAllNodesWithTextSafe("餐饮") }
         composeRule.onNodeWithText("分类排行").assertExists()
-        capture("/opt/cursor/artifacts/screen-4-stats.png")
+        capture("build/reports/screenshots/screen-4-stats.png")
     }
 
     @Test
@@ -107,7 +107,7 @@ class UiScreenshotTest {
         assertTrue(composeRule.onAllNodesWithTextSafe("微信") || composeRule.onAllNodesWithTextSafe("账户"))
         composeRule.mainClock.advanceTimeBy(800)
         composeRule.waitForIdle()
-        capture("/opt/cursor/artifacts/screen-5-confirm-sheet.png")
+        capture("build/reports/screenshots/screen-5-confirm-sheet.png")
     }
 
     @Test
@@ -117,7 +117,7 @@ class UiScreenshotTest {
         composeRule.onNodeWithText("端侧 AI 模型").assertExists()
         composeRule.onNodeWithText("导出 CSV 表格").assertExists()
         composeRule.onNodeWithText("下载与管理").assertExists()
-        capture("/opt/cursor/artifacts/screen-6-settings.png")
+        capture("build/reports/screenshots/screen-6-settings.png")
         composeRule.onNodeWithText("下载与管理").performClick()
         composeRule.waitUntil(8_000) { composeRule.onAllNodesWithTextSafe("下载源：魔搭社区") }
     }
@@ -125,6 +125,7 @@ class UiScreenshotTest {
     @OptIn(ExperimentalRoborazziApi::class)
     private fun capture(path: String) {
         composeRule.waitForIdle()
+        File(path).parentFile?.mkdirs()
         captureScreenRoboImage(path)
         val file = File(path)
         assertTrue("missing screenshot $path", file.exists() && file.length() > 10_000)

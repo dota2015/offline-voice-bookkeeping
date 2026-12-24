@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -117,6 +118,16 @@ fun HomeScreen(
     }
 
     Box(Modifier.fillMaxSize().background(Bg)) {
+        // C 方案顶部的暖色弧面，让首页和明细列表从第一屏就有生活化层次。
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(132.dp)
+                .background(
+                    Brush.horizontalGradient(listOf(Color(0xFFFFF8F0), Color(0xFFFFE5D1), Color(0xFFFFF8F0))),
+                    RoundedCornerShape(bottomStart = 96.dp, bottomEnd = 96.dp),
+                ),
+        )
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(12.dp))
             Row(

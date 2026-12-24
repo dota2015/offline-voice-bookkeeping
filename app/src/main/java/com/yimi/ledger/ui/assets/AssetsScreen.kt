@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -68,17 +69,24 @@ fun AssetsScreen() {
         Modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState()).padding(16.dp),
     ) {
         Text("资产", fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Ink)
-        YimiCard(modifier = Modifier.padding(top = 12.dp), radius = 20.dp) {
-            Text("净资产", color = InkSecondary, fontSize = 13.sp)
-            MoneyText(overview.netWorth, fontSize = 32.sp, modifier = Modifier.padding(top = 4.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFFF56F5B), Color(0xFFE85C49))))
+                .padding(18.dp),
+        ) {
+            Text("净资产", color = Color.White.copy(alpha = .9f), fontSize = 13.sp)
+            MoneyText(overview.netWorth, color = Color.White, fontSize = 32.sp, modifier = Modifier.padding(top = 4.dp))
             Row(Modifier.fillMaxWidth().padding(top = 14.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("总资产", color = InkSecondary, fontSize = 12.sp)
-                    MoneyText(overview.totalAssets, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+                    Text("总资产", color = Color.White.copy(alpha = .82f), fontSize = 12.sp)
+                    MoneyText(overview.totalAssets, color = Color.White, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("总负债", color = InkSecondary, fontSize = 12.sp)
-                    MoneyText(overview.totalLiabilities, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+                    Text("总负债", color = Color.White.copy(alpha = .82f), fontSize = 12.sp)
+                    MoneyText(overview.totalLiabilities, color = Color.White, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
