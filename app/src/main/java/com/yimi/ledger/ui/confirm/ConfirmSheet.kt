@@ -55,6 +55,7 @@ fun ConfirmSheet(
     onPickAttachment: ((Int) -> Unit)? = null,
     parseError: String? = null,
     categoryRows: List<CategoryEntity> = emptyList(),
+    usageObjects: List<String> = emptyList(),
 ) {
     Column(
         modifier = Modifier
@@ -90,6 +91,7 @@ fun ConfirmSheet(
                 item = item,
                 accounts = accounts,
                 categoryRows = categoryRows,
+                usageObjects = usageObjects,
                 onPickAttachment = onPickAttachment?.let { picker -> { picker(index) } },
                 onChange = { updated ->
                     onChange(drafts.toMutableList().also { it[index] = updated })
@@ -156,6 +158,7 @@ private fun DraftEditor(
     item: ParsedTransaction,
     accounts: List<com.yimi.ledger.data.db.AccountEntity>,
     categoryRows: List<CategoryEntity>,
+    usageObjects: List<String>,
     onPickAttachment: (() -> Unit)?,
     onChange: (ParsedTransaction) -> Unit,
 ) {
@@ -233,18 +236,24 @@ private fun DraftEditor(
             )
             val selectedRoot = categoryRows.firstOrNull { it.parentId == null && it.name == item.category }
             val detailCategories = categoryRows
-                .filter { it.parentId == selectedRoot?.id }
+                .filter { selectedRoot != null && it.parentId == selectedRoot.id }
                 .sortedBy { it.sortOrder }
                 .map { it.name }
                 .ifEmpty { Categories.subcategoriesFor(item.category) }
-            if (detailCategories.isNotEmpty()) {
-                Text("二级分类", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-                DetailCategoryGrid(
-                    categories = detailCategories,
-                    selected = item.detailCategory,
-                    onSelect = { onChange(item.copy(detailCategory = it)) },
-                )
-            }
+            val visibleDetailCategories = detailCategories.ifEmpty { listOf("待归类") }
+            Text("二级分类", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+            DetailCategoryGrid(
+                categories = visibleDetailCategories,
+                selected = item.detailCategory,
+                onSelect = { onChange(item.copy(detailCategory = it)) },
+            )
+            Text("使用对象", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+            val visibleUsageObjects = (listOf("自己") + usageObjects).distinct()
+            DetailCategoryGrid(
+                categories = visibleUsageObjects,
+                selected = item.subcategory ?: "自己",
+                onSelect = { onChange(item.copy(subcategory = it)) },
+            )
             BasicTextField(
                 value = item.subcategory.orEmpty(),
                 onValueChange = { onChange(item.copy(subcategory = it.ifBlank { null })) },
@@ -266,12 +275,12 @@ private fun DraftEditor(
         if (item.type == Categories.TYPE_TRANSFER) {
             val transferRoot = categoryRows.firstOrNull { it.parentId == null && it.name == "转账" }
             val transferDetails = categoryRows
-                .filter { it.parentId == transferRoot?.id }
+                .filter { transferRoot != null && it.parentId == transferRoot.id }
                 .sortedBy { it.sortOrder }
                 .map { it.name }
                 .ifEmpty { Categories.subcategoriesFor("转账") }
             Text("转账类型", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-            DetailCategoryGrid(transferDetails, item.detailCategory) { onChange(item.copy(detailCategory = it)) }
+            DetailCategoryGrid(transferDetails.ifEmpty { listOf("待归类") }, item.detailCategory) { onChange(item.copy(detailCategory = it)) }
         }
         if (accounts.isNotEmpty()) {
             Text(if (item.type == Categories.TYPE_TRANSFER) "转出账户" else "账户", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))

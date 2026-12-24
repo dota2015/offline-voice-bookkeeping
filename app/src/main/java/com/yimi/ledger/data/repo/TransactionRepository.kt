@@ -75,7 +75,12 @@ class TransactionRepository(
     }
 
     suspend fun insert(entity: TransactionEntity) = dao.insert(entity)
-    suspend fun update(entity: TransactionEntity) = dao.update(entity)
+    suspend fun update(entity: TransactionEntity) = dao.update(
+        entity.copy(
+            subcategory = entity.subcategory?.trim()?.ifBlank { "自己" } ?: "自己",
+            detailCategory = entity.detailCategory?.trim()?.ifBlank { "待归类" } ?: "待归类",
+        ),
+    )
     suspend fun delete(entity: TransactionEntity) = dao.delete(entity)
     suspend fun deleteById(id: Long) = dao.deleteById(id)
     suspend fun getById(id: Long) = dao.getById(id)

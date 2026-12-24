@@ -99,6 +99,7 @@ fun HomeScreen(
     val context = LocalContext.current
     val app = context.applicationContext as LedgerApp
     val categoryRows by app.container.books.observeCategories().collectAsState(initial = emptyList())
+    val usageObjects by app.container.books.observeUsageObjects().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
     var typed by remember { mutableStateOf("") }
@@ -426,6 +427,7 @@ fun HomeScreen(
                 onDismiss = { voiceViewModel.dismissConfirm() },
                 accounts = accounts,
                 categoryRows = categoryRows,
+                usageObjects = usageObjects.map { it.name },
                 onPickAttachment = { index ->
                     pendingAttachIndex = index
                     pickReceipt.launch("image/*")
@@ -488,6 +490,7 @@ fun HomeScreen(
                     compactActions = true,
                     accounts = accounts,
                     categoryRows = categoryRows,
+                    usageObjects = usageObjects.map { it.name },
                 )
             },
             containerColor = SurfaceWhite,
