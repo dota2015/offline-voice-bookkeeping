@@ -86,20 +86,51 @@ fun CategoryScreen(onBack: () -> Unit) {
     var addOpen by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
     var newType by remember { mutableStateOf(Categories.TYPE_EXPENSE) }
+    var parentForAdd by remember { mutableStateOf<CategoryEntity?>(null) }
+    var expanded by remember { mutableStateOf<Set<Long>>(emptySet()) }
     ManageScaffold("分类", onBack) {
         ActionLabel("+ 新增分类") {
             newName = ""
             newType = Categories.TYPE_EXPENSE
+            parentForAdd = null
             addOpen = true
         }
         cats.filter { it.parentId == null }.forEach { cat ->
             YimiCard(modifier = Modifier.padding(top = 8.dp), radius = 14.dp) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text(cat.name, modifier = Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text(Categories.displayName(cat.name), modifier = Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold)
                     Text(if (cat.type == "income") "收入" else "支出", color = if (cat.type == "income") com.yimi.ledger.ui.theme.IncomeGreen else ExpenseRed, fontSize = 12.sp)
+                    Text(
+                        if (cat.id in expanded) "收起" else "二级",
+                        color = ExpenseRed,
+                        fontSize = 12.sp,
+                        modifier = Modifier.clickable { expanded = if (cat.id in expanded) expanded - cat.id else expanded + cat.id }.padding(horizontal = 8.dp),
+                    )
                     Text("↑", modifier = Modifier.clickable { scope.launch { app.container.books.moveCategory(cat.id, -1) } }.padding(horizontal = 8.dp), color = InkSecondary)
                     Text("↓", modifier = Modifier.clickable { scope.launch { app.container.books.moveCategory(cat.id, 1) } }.padding(horizontal = 8.dp), color = InkSecondary)
                     if (!cat.builtin) Text("删除", color = ExpenseRed, modifier = Modifier.clickable { scope.launch { app.container.books.deleteCategory(cat.id) } })
+                }
+                if (cat.id in expanded) {
+                    val children = cats.filter { it.parentId == cat.id }
+                    Text(
+                        "+ 新增二级分类",
+                        color = ExpenseRed,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 10.dp).clickable {
+                            newName = ""
+                            newType = cat.type
+                            parentForAdd = cat
+                            addOpen = true
+                        },
+                    )
+                    children.forEach { child ->
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text(child.name, modifier = Modifier.weight(1f), color = InkSecondary, fontSize = 13.sp)
+                            if (!child.builtin) {
+                                Text("删除", color = ExpenseRed, fontSize = 12.sp, modifier = Modifier.clickable { scope.launch { app.container.books.deleteCategory(child.id) } })
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -107,17 +138,17 @@ fun CategoryScreen(onBack: () -> Unit) {
     if (addOpen) {
         AlertDialog(
             onDismissRequest = { addOpen = false },
-            title = { Text("新增分类", fontWeight = FontWeight.Bold) },
+            title = { Text(if (parentForAdd == null) "新增一级分类" else "新增二级分类", fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     OutlinedTextField(
                         value = newName,
                         onValueChange = { newName = it },
-                        label = { Text("分类名称") },
-                        placeholder = { Text("例如：宠物、教育") },
+                        label = { Text(if (parentForAdd == null) "一级分类名称" else "二级分类名称") },
+                        placeholder = { Text(if (parentForAdd == null) "例如：宠物、教育" else "例如：早餐、打车网约车") },
                         singleLine = true,
                     )
-                    Row(Modifier.padding(top = 12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    if (parentForAdd == null) Row(Modifier.padding(top = 12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                         Text("支出", color = if (newType == Categories.TYPE_EXPENSE) Ink else InkSecondary, modifier = Modifier.clickable { newType = Categories.TYPE_EXPENSE }.padding(8.dp))
                         Text("收入", color = if (newType == Categories.TYPE_INCOME) Ink else InkSecondary, modifier = Modifier.clickable { newType = Categories.TYPE_INCOME }.padding(8.dp))
                     }
@@ -128,7 +159,14 @@ fun CategoryScreen(onBack: () -> Unit) {
                     enabled = newName.isNotBlank(),
                     onClick = {
                         scope.launch {
-                            app.container.books.saveCategory(CategoryEntity(name = newName.trim(), type = newType, sortOrder = cats.size))
+                            app.container.books.saveCategory(
+                                CategoryEntity(
+                                    name = newName.trim(),
+                                    type = parentForAdd?.type ?: newType,
+                                    parentId = parentForAdd?.id,
+                                    sortOrder = cats.count { it.parentId == parentForAdd?.id },
+                                ),
+                            )
                             addOpen = false
                         }
                     },

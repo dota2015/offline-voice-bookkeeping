@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.yimi.ledger.data.model.Categories
 import com.yimi.ledger.data.model.ParsedTransaction
 import com.yimi.ledger.ui.theme.CjkSans
+import com.yimi.ledger.ui.theme.ExpenseRed
 import com.yimi.ledger.ui.theme.FillMuted
 import com.yimi.ledger.ui.theme.Hairline
 import com.yimi.ledger.ui.theme.Ink
@@ -166,10 +167,10 @@ private fun DraftEditor(
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TypeChip("支出", item.type == Categories.TYPE_EXPENSE) {
-                    onChange(item.copy(type = Categories.TYPE_EXPENSE, category = Categories.normalize(Categories.TYPE_EXPENSE, item.category)))
+                    onChange(item.copy(type = Categories.TYPE_EXPENSE, category = Categories.normalize(Categories.TYPE_EXPENSE, item.category), detailCategory = null))
                 }
                 TypeChip("收入", item.type == Categories.TYPE_INCOME) {
-                    onChange(item.copy(type = Categories.TYPE_INCOME, category = Categories.normalize(Categories.TYPE_INCOME, item.category)))
+                    onChange(item.copy(type = Categories.TYPE_INCOME, category = Categories.normalize(Categories.TYPE_INCOME, item.category), detailCategory = null))
                 }
                 TypeChip("转账", item.type == Categories.TYPE_TRANSFER) {
                     onChange(item.copy(type = Categories.TYPE_TRANSFER, category = "转账"))
@@ -223,6 +224,15 @@ private fun DraftEditor(
                 selected = item.category,
                 onSelect = { onChange(item.copy(category = it)) },
             )
+            val detailCategories = Categories.subcategoriesFor(item.category)
+            if (detailCategories.isNotEmpty()) {
+                Text("二级分类", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+                DetailCategoryGrid(
+                    categories = detailCategories,
+                    selected = item.detailCategory,
+                    onSelect = { onChange(item.copy(detailCategory = it)) },
+                )
+            }
             BasicTextField(
                 value = item.subcategory.orEmpty(),
                 onValueChange = { onChange(item.copy(subcategory = it.ifBlank { null })) },
@@ -240,6 +250,11 @@ private fun DraftEditor(
                     inner()
                 },
             )
+        }
+        if (item.type == Categories.TYPE_TRANSFER) {
+            val transferDetails = Categories.subcategoriesFor("转账")
+            Text("转账类型", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+            DetailCategoryGrid(transferDetails, item.detailCategory) { onChange(item.copy(detailCategory = it)) }
         }
         if (accounts.isNotEmpty()) {
             Text(if (item.type == Categories.TYPE_TRANSFER) "转出账户" else "账户", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
@@ -299,7 +314,7 @@ private fun CategoryGrid(
                 row.forEach { cat ->
                     val active = cat == selected
                     Text(
-                        cat,
+                        Categories.displayName(cat),
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
@@ -309,6 +324,38 @@ private fun CategoryGrid(
                             .padding(vertical = 8.dp),
                         color = if (active) Color.White else Ink,
                         fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailCategoryGrid(
+    categories: List<String>,
+    selected: String?,
+    onSelect: (String) -> Unit,
+) {
+    Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        categories.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { category ->
+                    val active = category == selected
+                    Text(
+                        category,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(if (active) ExpenseRed else SurfaceWhite)
+                            .border(1.dp, if (active) ExpenseRed else Hairline, RoundedCornerShape(9.dp))
+                            .clickable { onSelect(category) }
+                            .padding(vertical = 7.dp),
+                        color = if (active) Color.White else InkSecondary,
+                        fontSize = 11.sp,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )

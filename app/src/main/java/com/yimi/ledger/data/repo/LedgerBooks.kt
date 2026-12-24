@@ -27,7 +27,29 @@ class LedgerBooks(private val db: AppDatabase) {
         if (db.categoryDao().count() == 0) {
             DefaultCatalog.categories().filter { it.parentId == null }.forEach { db.categoryDao().insert(it) }
         }
+        ensureDefaultSubcategories()
         if (db.currencyDao().count() == 0) DefaultCatalog.currencies().forEach { db.currencyDao().upsert(it) }
+    }
+
+    private suspend fun ensureDefaultSubcategories() {
+        val categories = db.categoryDao().getAll()
+        DefaultCatalog.subcategories().forEach { (parentName, children) ->
+            val parent = categories.firstOrNull { it.name == parentName && it.parentId == null } ?: return@forEach
+            children.forEachIndexed { index, child ->
+                if (categories.none { it.name == child && it.parentId == parent.id }) {
+                    db.categoryDao().insert(
+                        CategoryEntity(
+                            name = child,
+                            type = parent.type,
+                            parentId = parent.id,
+                            color = parent.color,
+                            sortOrder = index,
+                            builtin = true,
+                        ),
+                    )
+                }
+            }
+        }
     }
 
     suspend fun addLedger(name: String): Long =
@@ -65,11 +87,13 @@ class LedgerBooks(private val db: AppDatabase) {
     suspend fun deleteCategory(id: Long) {
         val current = db.categoryDao().getAll().find { it.id == id } ?: return
         if (current.builtin) return
+        db.categoryDao().getAll().filter { it.parentId == id && !it.builtin }.forEach { db.categoryDao().deleteById(it.id) }
         db.categoryDao().deleteById(id)
     }
 
     suspend fun moveCategory(id: Long, delta: Int) {
-        val all = db.categoryDao().getAll().sortedBy { it.sortOrder }
+        val currentCategory = db.categoryDao().getAll().find { it.id == id } ?: return
+        val all = db.categoryDao().getAll().filter { it.parentId == currentCategory.parentId }.sortedBy { it.sortOrder }
         val index = all.indexOfFirst { it.id == id }
         val swapWith = all.getOrNull(index + delta) ?: return
         val current = all[index]

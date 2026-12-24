@@ -16,6 +16,7 @@ data class ParsedTransaction(
     val reimburseStatus: String? = null,
     val attachmentPath: String? = null,
     val debtKind: String? = null,
+    val detailCategory: String? = null,
 ) {
     fun sanitized(): ParsedTransaction {
         val safeType = when (type) {
@@ -31,6 +32,7 @@ data class ParsedTransaction(
             date = date.ifBlank { "" },
             note = note.trim(),
             subcategory = subcategory?.trim()?.ifBlank { null },
+            detailCategory = detailCategory?.trim()?.ifBlank { null },
             account = account?.trim()?.ifBlank { null },
             targetAccount = targetAccount?.trim()?.ifBlank { null },
             currency = currency.ifBlank { "CNY" }.uppercase(),

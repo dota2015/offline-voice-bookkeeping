@@ -39,6 +39,12 @@ object DefaultCatalog {
             Triple("医疗", "med", "#0D9488"),
             Triple("通讯", "phone", "#0891B2"),
             Triple("其他", "other", "#6B7280"),
+            Triple("学习教育", "book", "#B48752"),
+            Triple("人情往来", "gift", "#F06B57"),
+            Triple("美容美发", "beauty", "#CB8F76"),
+            Triple("母婴亲子", "baby", "#F39A32"),
+            Triple("宠物", "pet", "#8EAC45"),
+            Triple("金融保险", "wallet", "#7E9B55"),
         )
         val income = listOf(
             Triple("工资", "work", "#059669"),
@@ -46,6 +52,10 @@ object DefaultCatalog {
             Triple("红包", "gift", "#E11D48"),
             Triple("理财", "wallet", "#0284C7"),
             Triple("其他", "other", "#6B7280"),
+            Triple("经营收入", "wallet", "#0284C7"),
+            Triple("报销退款", "wallet", "#059669"),
+            Triple("红包礼金", "gift", "#E11D48"),
+            Triple("其他收入", "other", "#6B7280"),
         )
         val rows = mutableListOf<CategoryEntity>()
         expense.forEachIndexed { index, (name, icon, color) ->
@@ -55,12 +65,10 @@ object DefaultCatalog {
             rows += CategoryEntity(name = name, type = Categories.TYPE_INCOME, icon = icon, color = color, sortOrder = index, builtin = true)
         }
         rows += CategoryEntity(name = "转账", type = Categories.TYPE_TRANSFER, icon = "transfer", color = "#6B7280", sortOrder = 0, builtin = true)
-        val foodIdHint = 1L
-        listOf("早餐", "午餐", "晚餐", "咖啡", "外卖").forEachIndexed { index, name ->
-            rows += CategoryEntity(name = name, type = Categories.TYPE_EXPENSE, parentId = foodIdHint, icon = "food", color = "#D97706", sortOrder = index, builtin = true)
-        }
         return rows
     }
+
+    fun subcategories(): Map<String, List<String>> = Categories.SUBCATEGORIES
 
     fun currencies(now: Long = System.currentTimeMillis()) = listOf(
         CurrencyRateEntity("CNY", "人民币", 1.0, now),

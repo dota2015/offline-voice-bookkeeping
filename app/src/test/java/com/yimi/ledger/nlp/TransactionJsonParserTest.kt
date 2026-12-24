@@ -59,12 +59,12 @@ class TransactionJsonParserTest {
     }
 
     @Test
-    fun unknownCategoryNormalizedToOther() {
+    fun newlySupportedPetCategoryIsPreserved() {
         val items = parser.parse(
             """[{"amount":9,"type":"expense","category":"宠物","date":"2026-12-23","note":"猫粮"}]""",
             today,
         )
-        assertEquals("其他", items[0].category)
+        assertEquals("宠物", items[0].category)
     }
 
     @Test

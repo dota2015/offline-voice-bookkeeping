@@ -18,7 +18,7 @@ import com.yimi.ledger.data.DefaultCatalog
         RecurringRuleEntity::class,
         CurrencyRateEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -55,6 +55,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN detailCategory TEXT")
+                seedRootCategories(db)
+                seedSubcategories(db)
+            }
+        }
+
         fun get(context: Context): AppDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -62,7 +70,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "yimi_ledger.db",
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             seedDefaults(db)
@@ -184,6 +192,16 @@ abstract class AppDatabase : RoomDatabase() {
                     """.trimIndent(),
                 )
             }
+            seedRootCategories(db)
+            seedSubcategories(db)
+            DefaultCatalog.currencies(now).forEach { rate ->
+                db.execSQL(
+                    "INSERT OR IGNORE INTO currency_rates (code, name, rateToCny, updatedAt) VALUES ('${rate.code}', '${rate.name}', ${rate.rateToCny}, $now)",
+                )
+            }
+        }
+
+        private fun seedRootCategories(db: SupportSQLiteDatabase) {
             DefaultCatalog.categories().filter { it.parentId == null }.forEach { category ->
                 db.execSQL(
                     """
@@ -195,18 +213,30 @@ abstract class AppDatabase : RoomDatabase() {
                     """.trimIndent(),
                 )
             }
-            db.execSQL(
-                """
-                INSERT INTO categories (name, type, parentId, icon, color, sortOrder, builtin)
-                SELECT '午餐', 'expense', id, 'food', '#D97706', 0, 1 FROM categories
-                WHERE name = '餐饮' AND type = 'expense' AND parentId IS NULL
-                  AND NOT EXISTS (SELECT 1 FROM categories WHERE name = '午餐' AND parentId IS NOT NULL)
-                """.trimIndent(),
+        }
+
+        private fun seedSubcategories(db: SupportSQLiteDatabase) {
+            val colors = mapOf(
+                "餐饮" to "#D97706", "交通" to "#0284C7", "购物" to "#E11D48", "居住" to "#4F46E5",
+                "通讯" to "#0891B2", "娱乐" to "#7C3AED", "医疗" to "#0D9488", "金融保险" to "#7E9B55",
             )
-            DefaultCatalog.currencies(now).forEach { rate ->
-                db.execSQL(
-                    "INSERT OR IGNORE INTO currency_rates (code, name, rateToCny, updatedAt) VALUES ('${rate.code}', '${rate.name}', ${rate.rateToCny}, $now)",
-                )
+            DefaultCatalog.subcategories().forEach { (parentName, children) ->
+                val parent = db.query(
+                    "SELECT id, type FROM categories WHERE name = ? AND parentId IS NULL LIMIT 1",
+                    arrayOf(parentName),
+                ).use { cursor ->
+                    if (!cursor.moveToFirst()) null else cursor.getLong(0) to cursor.getString(1)
+                } ?: return@forEach
+                children.forEachIndexed { index, child ->
+                    db.execSQL(
+                        """
+                        INSERT INTO categories (name, type, parentId, icon, color, sortOrder, builtin)
+                        SELECT ?, ?, ?, 'other', ?, ?, 1
+                        WHERE NOT EXISTS (SELECT 1 FROM categories WHERE name = ? AND parentId = ?)
+                        """.trimIndent(),
+                        arrayOf(child, parent.second, parent.first, colors[parentName] ?: "#A68C78", index, child, parent.first),
+                    )
+                }
             }
         }
     }

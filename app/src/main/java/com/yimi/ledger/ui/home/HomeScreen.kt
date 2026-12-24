@@ -461,6 +461,7 @@ fun HomeScreen(
                             entity.date,
                             entity.note,
                             subcategory = entity.subcategory,
+                            detailCategory = entity.detailCategory,
                         ),
                     ),
                     onChange = { list ->
@@ -472,6 +473,7 @@ fun HomeScreen(
                             date = first.date,
                             note = first.note,
                             subcategory = first.subcategory,
+                            detailCategory = first.detailCategory,
                         )
                     },
                     onSave = {
@@ -656,7 +658,11 @@ private fun TransactionRow(
         Column(Modifier.weight(1f)) {
             Text(item.note.ifBlank { item.category }, fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 15.sp)
             Text(
-                listOfNotNull(item.category, item.subcategory?.takeIf { it.isNotBlank() }?.let { "对象：$it" }).joinToString(" · "),
+                listOfNotNull(
+                    item.detailCategory?.takeIf { it.isNotBlank() },
+                    item.category,
+                    item.subcategory?.takeIf { it.isNotBlank() }?.let { "对象：$it" },
+                ).joinToString(" · "),
                 color = InkSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,

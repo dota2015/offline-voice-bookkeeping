@@ -61,6 +61,7 @@ class TransactionRepository(
                 accountId = accountId,
                 targetAccountId = targetId,
                 subcategory = item.subcategory,
+                detailCategory = item.detailCategory,
                 reimburseStatus = item.reimburseStatus,
                 debtKind = item.debtKind,
                 currency = item.currency,

@@ -19,6 +19,7 @@ data class TransactionEntity(
     val accountId: Long? = null,
     val targetAccountId: Long? = null,
     val subcategory: String? = null,
+    val detailCategory: String? = null,
     val reimburseStatus: String? = null,
     val debtKind: String? = null,
     val debtSettled: Boolean = false,
