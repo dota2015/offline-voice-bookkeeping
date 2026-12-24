@@ -2,6 +2,8 @@ package com.yimi.ledger.ui.assets
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -72,7 +76,7 @@ fun AssetsScreen() {
             Text("资产", fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Ink)
             ActionChip("转账") { transferOpen = true }
         }
-        Column(
+        Box(
             Modifier
                 .fillMaxWidth()
                 .padding(top = 12.dp)
@@ -80,18 +84,21 @@ fun AssetsScreen() {
                 .background(Brush.linearGradient(listOf(Color(0xFFF56F5B), Color(0xFFE85C49))))
                 .padding(18.dp),
         ) {
-            Text("净资产", color = Color.White.copy(alpha = .9f), fontSize = 13.sp)
-            MoneyText(overview.netWorth, color = Color.White, fontSize = 32.sp, modifier = Modifier.padding(top = 4.dp))
-            Row(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text("总资产", color = Color.White.copy(alpha = .82f), fontSize = 12.sp)
-                    MoneyText(overview.totalAssets, color = Color.White, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text("总负债", color = Color.White.copy(alpha = .82f), fontSize = 12.sp)
-                    MoneyText(overview.totalLiabilities, color = Color.White, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+            Column(Modifier.fillMaxWidth()) {
+                Text("净资产", color = Color.White.copy(alpha = .9f), fontSize = 13.sp)
+                MoneyText(overview.netWorth, color = Color.White, fontSize = 32.sp, modifier = Modifier.padding(top = 4.dp))
+                Row(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("总资产", color = Color.White.copy(alpha = .82f), fontSize = 12.sp)
+                        MoneyText(overview.totalAssets, color = Color.White, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("总负债", color = Color.White.copy(alpha = .82f), fontSize = 12.sp)
+                        MoneyText(overview.totalLiabilities, color = Color.White, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
                 }
             }
+            AssetPlant(Modifier.align(androidx.compose.ui.Alignment.BottomEnd).size(62.dp))
         }
         AccountGroup("资金账户", overview.accounts.filter { it.account.kind == AccountKind.FUND }, onCalibrate = { calibrate = it })
         AccountGroup("信用账户", overview.accounts.filter { it.account.kind == AccountKind.CREDIT }, onCalibrate = { calibrate = it })
@@ -197,6 +204,23 @@ fun AssetsScreen() {
     }
 
 
+}
+
+@Composable
+private fun AssetPlant(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val leaf = Color(0xFF839E3E)
+        drawLine(leaf, Offset(size.width * .5f, size.height), Offset(size.width * .5f, size.height * .28f), 3.dp.toPx())
+        drawOval(leaf, Offset(size.width * .42f, size.height * .08f), androidx.compose.ui.geometry.Size(size.width * .36f, size.height * .22f))
+        drawOval(leaf, Offset(size.width * .58f, size.height * .24f), androidx.compose.ui.geometry.Size(size.width * .34f, size.height * .2f))
+        drawOval(leaf, Offset(size.width * .2f, size.height * .3f), androidx.compose.ui.geometry.Size(size.width * .34f, size.height * .2f))
+        drawRoundRect(
+            Color(0xFFFFC079),
+            Offset(size.width * .28f, size.height * .68f),
+            androidx.compose.ui.geometry.Size(size.width * .44f, size.height * .23f),
+            androidx.compose.ui.geometry.CornerRadius(10.dp.toPx(), 10.dp.toPx()),
+        )
+    }
 }
 
 

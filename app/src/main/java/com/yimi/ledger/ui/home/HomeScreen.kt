@@ -2,6 +2,7 @@ package com.yimi.ledger.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -127,6 +129,12 @@ fun HomeScreen(
                     Brush.horizontalGradient(listOf(Color(0xFFFFF8F0), Color(0xFFFFE5D1), Color(0xFFFFF8F0))),
                     RoundedCornerShape(bottomStart = 96.dp, bottomEnd = 96.dp),
                 ),
+        )
+        LifestyleFlower(
+            Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 54.dp)
+                .size(54.dp),
         )
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(12.dp))
@@ -477,6 +485,21 @@ fun HomeScreen(
             },
             containerColor = SurfaceWhite,
         )
+    }
+}
+
+@Composable
+private fun LifestyleFlower(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val stem = Color(0xFF839E3E)
+        drawLine(stem, Offset(size.width * .5f, size.height), Offset(size.width * .5f, size.height * .38f), 3.dp.toPx())
+        drawLine(stem, Offset(size.width * .5f, size.height * .68f), Offset(size.width * .28f, size.height * .5f), 2.dp.toPx())
+        drawLine(stem, Offset(size.width * .5f, size.height * .58f), Offset(size.width * .75f, size.height * .4f), 2.dp.toPx())
+        val petal = Color(0xFFF39A32)
+        drawCircle(petal, size.minDimension * .13f, Offset(size.width * .5f, size.height * .25f))
+        drawCircle(petal, size.minDimension * .13f, Offset(size.width * .38f, size.height * .18f))
+        drawCircle(petal, size.minDimension * .13f, Offset(size.width * .62f, size.height * .18f))
+        drawCircle(Color(0xFFF06B57), size.minDimension * .07f, Offset(size.width * .5f, size.height * .18f))
     }
 }
 
