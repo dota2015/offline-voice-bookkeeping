@@ -118,10 +118,8 @@ object ModelCatalog {
         files = listOf(
             ModelFile(
                 fileName = "MiniCPM5-1B-Q4_K_M.gguf",
-                url = "https://huggingface.co/openbmb/MiniCPM5-1B-GGUF/resolve/main/MiniCPM5-1B-Q4_K_M.gguf",
-                fallbackUrls = listOf(
-                    "https://www.modelscope.cn/models/OpenBMB/MiniCPM5-1B-GGUF/resolve/master/MiniCPM5-1B-Q4_K_M.gguf",
-                ),
+                url = "https://www.modelscope.cn/models/OpenBMB/MiniCPM5-1B-GGUF/resolve/master/MiniCPM5-1B-Q4_K_M.gguf",
+                expectedSize = 688_065_920L,
             ),
         ),
         approxSizeLabel = "约 0.8 GB",
