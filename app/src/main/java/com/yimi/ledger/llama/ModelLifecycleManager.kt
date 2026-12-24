@@ -70,6 +70,7 @@ class ModelLifecycleManager(
     }
 
     companion object {
-        const val IDLE_TIMEOUT_MS = 30_000L
+        // 记账场景通常会连续录入多笔。保留热模型 5 分钟，避免每笔确认后重新加载 GGUF。
+        const val IDLE_TIMEOUT_MS = 5 * 60_000L
     }
 }

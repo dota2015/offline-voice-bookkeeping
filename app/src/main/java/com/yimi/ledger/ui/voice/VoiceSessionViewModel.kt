@@ -42,6 +42,7 @@ class VoiceSessionViewModel(
     val state: StateFlow<VoiceUiState> = _state.asStateFlow()
 
     private var ampJob: Job? = null
+    private var preloadJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -87,7 +88,9 @@ class VoiceSessionViewModel(
                 statusText = "正在预热模型",
                 error = null,
             )
-            launch { container.pipeline.preloadLlm() }
+            // 预热和录音并行，结束录音后会等待这个任务，避免首笔短句把加载时间误认为推理慢。
+            preloadJob?.cancel()
+            preloadJob = viewModelScope.launch { container.pipeline.preloadLlm() }
             try {
                 audio.start(viewModelScope)
                 _state.value = _state.value.copy(phase = VoicePhase.LISTENING, statusText = "正在聆听")
@@ -124,6 +127,8 @@ class VoiceSessionViewModel(
                 )
                 return@launch
             }
+            preloadJob?.join()
+            preloadJob = null
             parseText(text)
         }
     }
