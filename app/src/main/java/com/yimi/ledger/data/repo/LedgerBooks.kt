@@ -10,6 +10,7 @@ import com.yimi.ledger.data.db.CategoryEntity
 import com.yimi.ledger.data.db.CurrencyRateEntity
 import com.yimi.ledger.data.db.LedgerEntity
 import com.yimi.ledger.data.db.RecurringRuleEntity
+import com.yimi.ledger.data.db.UsageObjectEntity
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
@@ -20,6 +21,7 @@ class LedgerBooks(private val db: AppDatabase) {
     fun observeBudgets(ledgerId: Long, yearMonth: String) = db.budgetDao().observeMonth(ledgerId, yearMonth)
     fun observeRecurring(ledgerId: Long) = db.recurringDao().observeLedger(ledgerId)
     fun observeRates(): Flow<List<CurrencyRateEntity>> = db.currencyDao().observeAll()
+    fun observeUsageObjects(): Flow<List<UsageObjectEntity>> = db.usageObjectDao().observeAll()
 
     suspend fun ensureReady() {
         if (db.ledgerDao().count() == 0) db.ledgerDao().insert(DefaultCatalog.ledger())
@@ -143,6 +145,15 @@ class LedgerBooks(private val db: AppDatabase) {
     suspend fun budgets() = db.budgetDao().getAll()
     suspend fun rules() = db.recurringDao().getAll()
     suspend fun rates() = db.currencyDao().getAll()
+    suspend fun usageObjects() = db.usageObjectDao().getAll()
+
+    suspend fun saveUsageObject(entity: UsageObjectEntity) {
+        val clean = entity.copy(name = entity.name.trim())
+        if (clean.name.isBlank()) return
+        if (clean.id == 0L) db.usageObjectDao().insert(clean) else db.usageObjectDao().update(clean)
+    }
+
+    suspend fun deleteUsageObject(id: Long) = db.usageObjectDao().deleteById(id)
 
     suspend fun replaceAll(
         ledgers: List<LedgerEntity>,
@@ -151,6 +162,7 @@ class LedgerBooks(private val db: AppDatabase) {
         budgets: List<BudgetEntity>,
         rules: List<RecurringRuleEntity>,
         rates: List<CurrencyRateEntity>,
+        usageObjects: List<UsageObjectEntity> = emptyList(),
     ) {
         db.ledgerDao().deleteAll()
         db.accountDao().deleteAll()
@@ -158,12 +170,14 @@ class LedgerBooks(private val db: AppDatabase) {
         db.budgetDao().deleteAll()
         db.recurringDao().deleteAll()
         db.currencyDao().deleteAll()
+        db.usageObjectDao().deleteAll()
         ledgers.forEach { db.ledgerDao().insert(it) }
         accounts.forEach { db.accountDao().insert(it) }
         categories.forEach { db.categoryDao().insert(it) }
         budgets.forEach { db.budgetDao().insert(it) }
         rules.forEach { db.recurringDao().insert(it) }
         rates.forEach { db.currencyDao().upsert(it) }
+        usageObjects.forEach { db.usageObjectDao().insert(it) }
         ensureReady()
     }
 }

@@ -76,6 +76,7 @@ fun SettingsScreen(
     onOpenCategories: () -> Unit = {},
     onOpenRecurring: () -> Unit = {},
     onOpenCurrency: () -> Unit = {},
+    onOpenUsageObjects: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -163,6 +164,13 @@ fun SettingsScreen(
         SectionLabel("账本与分类")
         GroupCard {
             SettingsRow(title = "自定义分类", showChevron = true, onClick = onOpenCategories)
+            HairlineDivider()
+            SettingsRow(
+                title = "使用对象",
+                subtitle = "维护自己、妹妹、孩子等常用对象",
+                showChevron = true,
+                onClick = onOpenUsageObjects,
+            )
             HairlineDivider()
             SettingsRow(title = "月度与分类预算", showChevron = true, onClick = onOpenBudget)
             HairlineDivider()

@@ -1,6 +1,7 @@
 package com.yimi.ledger.nlp
 
 import com.yimi.ledger.data.model.ParseOutcome
+import com.yimi.ledger.data.db.CategoryEntity
 import com.yimi.ledger.llama.LlamaBridge
 import com.yimi.ledger.llama.LlamaEngine
 import com.yimi.ledger.llama.ModelLifecycleManager
@@ -14,6 +15,8 @@ class ParsePipeline(
     private val lifecycle: ModelLifecycleManager,
     private val llama: LlamaEngine,
     private val llmModelFile: () -> File?,
+    private val categoryProvider: suspend () -> List<CategoryEntity> = { emptyList() },
+    private val usageObjectProvider: suspend () -> List<String> = { emptyList() },
 ) {
     fun llmReady(): Boolean = llmModelFile() != null
 
@@ -58,7 +61,29 @@ class ParsePipeline(
                 detail = detail,
             )
         }
-        val parsed = runCatching { l2.parseDetailed(cleaned, model.absolutePath, today, onStage) }
+        val categoryRows = runCatching { categoryProvider() }.getOrDefault(emptyList())
+        val roots = categoryRows.filter { it.parentId == null }
+        val categories = roots.map { it.name }.ifEmpty { com.yimi.ledger.data.model.Categories.EXPENSE + com.yimi.ledger.data.model.Categories.INCOME + "转账" }
+        val subcategories = categoryRows
+            .filter { it.parentId != null }
+            .groupBy { it.parentId!! }
+            .mapNotNull { (parentId, children) ->
+                val parent = roots.firstOrNull { it.id == parentId } ?: return@mapNotNull null
+                parent.name to children.sortedBy { it.sortOrder }.map { it.name }
+            }
+            .toMap()
+        val usageObjects = runCatching { usageObjectProvider() }.getOrDefault(emptyList())
+        val parsed = runCatching {
+            l2.parseDetailed(
+                text = cleaned,
+                modelPath = model.absolutePath,
+                today = today,
+                categories = categories,
+                subcategories = subcategories,
+                usageObjects = usageObjects,
+                onStage = onStage,
+            )
+        }
         lifecycle.scheduleIdleUnload()
         val error = parsed.exceptionOrNull()
         if (error != null) {

@@ -29,6 +29,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yimi.ledger.data.model.Categories
+import com.yimi.ledger.data.db.CategoryEntity
 import com.yimi.ledger.data.model.ParsedTransaction
 import com.yimi.ledger.ui.theme.CjkSans
 import com.yimi.ledger.ui.theme.ExpenseRed
@@ -53,6 +54,7 @@ fun ConfirmSheet(
     accounts: List<com.yimi.ledger.data.db.AccountEntity> = emptyList(),
     onPickAttachment: ((Int) -> Unit)? = null,
     parseError: String? = null,
+    categoryRows: List<CategoryEntity> = emptyList(),
 ) {
     Column(
         modifier = Modifier
@@ -87,6 +89,7 @@ fun ConfirmSheet(
             DraftEditor(
                 item = item,
                 accounts = accounts,
+                categoryRows = categoryRows,
                 onPickAttachment = onPickAttachment?.let { picker -> { picker(index) } },
                 onChange = { updated ->
                     onChange(drafts.toMutableList().also { it[index] = updated })
@@ -111,6 +114,8 @@ fun ConfirmSheet(
                                     category = "其他",
                                     date = drafts.lastOrNull()?.date ?: java.time.LocalDate.now().toString(),
                                     note = "",
+                                    subcategory = "自己",
+                                    detailCategory = "待归类",
                                 ),
                             )
                         }
@@ -150,6 +155,7 @@ fun ConfirmSheet(
 private fun DraftEditor(
     item: ParsedTransaction,
     accounts: List<com.yimi.ledger.data.db.AccountEntity>,
+    categoryRows: List<CategoryEntity>,
     onPickAttachment: (() -> Unit)?,
     onChange: (ParsedTransaction) -> Unit,
 ) {
@@ -219,12 +225,18 @@ private fun DraftEditor(
             )
         }
         if (item.type != Categories.TYPE_TRANSFER) {
+            val roots = categoryRows.filter { it.parentId == null && it.type == item.type }.sortedBy { it.sortOrder }.map { it.name }
             CategoryGrid(
-                categories = Categories.of(item.type),
+                categories = roots.ifEmpty { Categories.of(item.type) },
                 selected = item.category,
                 onSelect = { onChange(item.copy(category = it)) },
             )
-            val detailCategories = Categories.subcategoriesFor(item.category)
+            val selectedRoot = categoryRows.firstOrNull { it.parentId == null && it.name == item.category }
+            val detailCategories = categoryRows
+                .filter { it.parentId == selectedRoot?.id }
+                .sortedBy { it.sortOrder }
+                .map { it.name }
+                .ifEmpty { Categories.subcategoriesFor(item.category) }
             if (detailCategories.isNotEmpty()) {
                 Text("二级分类", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
                 DetailCategoryGrid(
@@ -252,7 +264,12 @@ private fun DraftEditor(
             )
         }
         if (item.type == Categories.TYPE_TRANSFER) {
-            val transferDetails = Categories.subcategoriesFor("转账")
+            val transferRoot = categoryRows.firstOrNull { it.parentId == null && it.name == "转账" }
+            val transferDetails = categoryRows
+                .filter { it.parentId == transferRoot?.id }
+                .sortedBy { it.sortOrder }
+                .map { it.name }
+                .ifEmpty { Categories.subcategoriesFor("转账") }
             Text("转账类型", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
             DetailCategoryGrid(transferDetails, item.detailCategory) { onChange(item.copy(detailCategory = it)) }
         }

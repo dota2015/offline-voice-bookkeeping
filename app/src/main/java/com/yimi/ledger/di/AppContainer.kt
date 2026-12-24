@@ -42,6 +42,8 @@ class AppContainer(context: Context) {
         lifecycle = lifecycle,
         llama = llama,
         llmModelFile = { ModelPaths.llmModel(appContext) },
+        categoryProvider = { books.categories() },
+        usageObjectProvider = { (listOf("自己") + books.usageObjects().map { it.name }).distinct() },
     )
     val selfTest = SelfTestController(appScope, pipeline)
     val webDav = WebDavClient()

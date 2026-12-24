@@ -181,6 +181,8 @@ class VoiceSessionViewModel(
                             category = "其他",
                             date = java.time.LocalDate.now().toString(),
                             note = text,
+                            subcategory = "自己",
+                            detailCategory = "待归类",
                         ),
                     ),
                     rawText = text,
@@ -215,6 +217,8 @@ class VoiceSessionViewModel(
                     category = "其他",
                     date = java.time.LocalDate.now().toString(),
                     note = "",
+                    subcategory = "自己",
+                    detailCategory = "待归类",
                 ),
             ),
         )

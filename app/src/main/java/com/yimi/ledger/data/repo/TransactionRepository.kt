@@ -43,7 +43,8 @@ class TransactionRepository(
     ): List<Long> {
         val now = System.currentTimeMillis()
         val rates = currencyLookup?.invoke().orEmpty()
-        val entities = items.map { item ->
+        val entities = items.map { rawItem ->
+            val item = rawItem.sanitized()
             val accountId = resolveAccountId(item.account)
             val targetId = resolveAccountId(item.targetAccount)
             val rate = CurrencyConverter.rateOf(item.currency, rates)

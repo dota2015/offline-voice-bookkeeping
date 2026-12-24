@@ -35,6 +35,7 @@ import com.yimi.ledger.data.db.CategoryEntity
 import com.yimi.ledger.data.db.RecurringFrequency
 import com.yimi.ledger.data.db.RecurringKind
 import com.yimi.ledger.data.db.RecurringRuleEntity
+import com.yimi.ledger.data.db.UsageObjectEntity
 import com.yimi.ledger.data.model.Categories
 import com.yimi.ledger.ui.theme.Bg
 import com.yimi.ledger.ui.theme.ExpenseRed
@@ -249,6 +250,70 @@ fun CurrencyScreen(onBack: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+fun UsageObjectScreen(onBack: () -> Unit) {
+    val app = LocalContext.current.applicationContext as LedgerApp
+    val objects by app.container.books.observeUsageObjects().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var editing by remember { mutableStateOf<UsageObjectEntity?>(null) }
+    var name by remember { mutableStateOf("") }
+
+    ManageScaffold("使用对象", onBack) {
+        Text("记账时用于描述这笔钱给谁使用。无法识别时默认记为“自己”。", color = InkSecondary, fontSize = 13.sp)
+        ActionLabel("+ 新增使用对象", modifier = Modifier.padding(top = 10.dp)) {
+            editing = UsageObjectEntity(name = "")
+            name = ""
+        }
+        if (objects.isEmpty()) {
+            YimiCard(modifier = Modifier.padding(top = 10.dp), radius = 14.dp) {
+                Text("还没有自定义对象", color = InkSecondary)
+                Text("例如添加“妹妹”“孩子”后，AI 会将它们作为识别参考。", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        objects.forEach { item ->
+            YimiCard(modifier = Modifier.padding(top = 8.dp), radius = 14.dp) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(item.name, modifier = Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text("编辑", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.clickable {
+                        editing = item
+                        name = item.name
+                    }.padding(horizontal = 8.dp))
+                    Text("删除", color = ExpenseRed, fontSize = 12.sp, modifier = Modifier.clickable {
+                        scope.launch { app.container.books.deleteUsageObject(item.id) }
+                    })
+                }
+            }
+        }
+    }
+    editing?.let { current ->
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text(if (current.id == 0L) "新增使用对象" else "编辑使用对象", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("对象名称") },
+                    placeholder = { Text("例如：妹妹") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = name.isNotBlank(),
+                    onClick = {
+                        scope.launch {
+                            app.container.books.saveUsageObject(current.copy(name = name.trim(), sortOrder = objects.size))
+                            editing = null
+                        }
+                    },
+                ) { Text("保存", color = Ink) }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("取消", color = InkSecondary) } },
+        )
     }
 }
 

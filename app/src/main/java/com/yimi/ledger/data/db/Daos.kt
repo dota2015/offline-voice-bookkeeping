@@ -154,3 +154,24 @@ interface CurrencyDao {
     @Query("SELECT COUNT(*) FROM currency_rates")
     suspend fun count(): Int
 }
+
+@Dao
+interface UsageObjectDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: UsageObjectEntity): Long
+
+    @Update
+    suspend fun update(entity: UsageObjectEntity)
+
+    @Query("SELECT * FROM usage_objects ORDER BY sortOrder, id")
+    fun observeAll(): Flow<List<UsageObjectEntity>>
+
+    @Query("SELECT * FROM usage_objects ORDER BY sortOrder, id")
+    suspend fun getAll(): List<UsageObjectEntity>
+
+    @Query("DELETE FROM usage_objects WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM usage_objects")
+    suspend fun deleteAll()
+}

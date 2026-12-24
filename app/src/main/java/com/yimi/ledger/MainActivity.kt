@@ -40,6 +40,7 @@ import com.yimi.ledger.ui.manage.BudgetScreen
 import com.yimi.ledger.ui.manage.CategoryScreen
 import com.yimi.ledger.ui.manage.CurrencyScreen
 import com.yimi.ledger.ui.manage.RecurringScreen
+import com.yimi.ledger.ui.manage.UsageObjectScreen
 import com.yimi.ledger.ui.models.BundledInitOverlay
 import com.yimi.ledger.ui.models.ModelsScreen
 import com.yimi.ledger.ui.settings.SettingsScreen
@@ -144,6 +145,7 @@ class MainActivity : ComponentActivity() {
                             Overlay.CATEGORY -> CategoryScreen(onBack = { overlay = null })
                             Overlay.RECURRING -> RecurringScreen(onBack = { overlay = null })
                             Overlay.CURRENCY -> CurrencyScreen(onBack = { overlay = null })
+                            Overlay.USAGE_OBJECTS -> UsageObjectScreen(onBack = { overlay = null })
                             null -> when (tab) {
                                 Tab.HOME -> HomeScreen(
                                     homeViewModel = homeViewModel,
@@ -163,6 +165,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenCategories = { overlay = Overlay.CATEGORY },
                                     onOpenRecurring = { overlay = Overlay.RECURRING },
                                     onOpenCurrency = { overlay = Overlay.CURRENCY },
+                                    onOpenUsageObjects = { overlay = Overlay.USAGE_OBJECTS },
                                     onOpenDiagnostics = { overlay = Overlay.DIAGNOSTICS },
                                 )
                             }
@@ -203,7 +206,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Tab { HOME, STATS, ASSETS, SETTINGS }
-private enum class Overlay { MODELS, DIAGNOSTICS, BUDGET, CATEGORY, RECURRING, CURRENCY }
+private enum class Overlay { MODELS, DIAGNOSTICS, BUDGET, CATEGORY, RECURRING, CURRENCY, USAGE_OBJECTS }
 
 @Suppress("UNUSED")
 private fun unusedFactory(): ViewModelProvider.Factory? = null

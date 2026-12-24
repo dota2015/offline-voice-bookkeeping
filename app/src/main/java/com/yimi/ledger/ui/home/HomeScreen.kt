@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yimi.ledger.data.db.TransactionEntity
+import com.yimi.ledger.LedgerApp
 import com.yimi.ledger.data.model.ParsedTransaction
 import com.yimi.ledger.ui.confirm.ConfirmSheet
 import com.yimi.ledger.ui.theme.Bg
@@ -96,6 +97,8 @@ fun HomeScreen(
     val home by homeViewModel.state.collectAsState()
     val voice by voiceViewModel.state.collectAsState()
     val context = LocalContext.current
+    val app = context.applicationContext as LedgerApp
+    val categoryRows by app.container.books.observeCategories().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
     var typed by remember { mutableStateOf("") }
@@ -422,6 +425,7 @@ fun HomeScreen(
                 onSave = { scope.launch { voiceViewModel.saveDrafts() } },
                 onDismiss = { voiceViewModel.dismissConfirm() },
                 accounts = accounts,
+                categoryRows = categoryRows,
                 onPickAttachment = { index ->
                     pendingAttachIndex = index
                     pickReceipt.launch("image/*")
@@ -483,6 +487,7 @@ fun HomeScreen(
                     onDismiss = { editing = null },
                     compactActions = true,
                     accounts = accounts,
+                    categoryRows = categoryRows,
                 )
             },
             containerColor = SurfaceWhite,

@@ -1,6 +1,7 @@
 package com.yimi.ledger.nlp
 
 import com.yimi.ledger.data.model.ParsedTransaction
+import com.yimi.ledger.data.model.Categories
 import com.yimi.ledger.llama.ModelLifecycleManager
 import java.time.LocalDate
 
@@ -20,24 +21,38 @@ class L2SemanticParser(
         text: String,
         modelPath: String,
         today: LocalDate = LocalDate.now(),
+        categories: List<String> = Categories.EXPENSE + Categories.INCOME + "转账",
+        subcategories: Map<String, List<String>> = emptyMap(),
+        usageObjects: List<String> = emptyList(),
         onStage: (String) -> Unit = {},
-    ): List<ParsedTransaction> = parseDetailed(text, modelPath, today, onStage).items
+    ): List<ParsedTransaction> = parseDetailed(
+        text = text,
+        modelPath = modelPath,
+        today = today,
+        categories = categories,
+        subcategories = subcategories,
+        usageObjects = usageObjects,
+        onStage = onStage,
+    ).items
 
     suspend fun parseDetailed(
         text: String,
         modelPath: String,
         today: LocalDate = LocalDate.now(),
+        categories: List<String> = Categories.EXPENSE + Categories.INCOME + "转账",
+        subcategories: Map<String, List<String>> = emptyMap(),
+        usageObjects: List<String> = emptyList(),
         onStage: (String) -> Unit = {},
     ): L2ParseResult {
         val table = dates.build(today)
-        val prompt = BookkeepingPrompt.build(text, table)
+        val prompt = BookkeepingPrompt.build(text, table, categories, subcategories, usageObjects)
         onStage("加载模型")
         val loadStarted = System.currentTimeMillis()
         lifecycle.preload(modelPath)
         val loadMs = System.currentTimeMillis() - loadStarted
         onStage("推理中")
         val inferStarted = System.currentTimeMillis()
-        val raw = lifecycle.generate(prompt, GbnfGrammar.BOOKKEEPING, maxTokens = 128)
+        val raw = lifecycle.generate(prompt, GbnfGrammar.dynamic(categories), maxTokens = 128)
         val inferMs = System.currentTimeMillis() - inferStarted
         onStage("解析结果")
         return L2ParseResult(
