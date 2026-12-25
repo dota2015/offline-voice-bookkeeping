@@ -82,6 +82,31 @@ class TransactionJsonParserTest {
     }
 
     @Test
+    fun parsesUsageObjectAndGuessesToySubcategory() {
+        val items = parser.parse(
+            """[{"amount":30,"type":"expense","category":"购物","date":"2026-12-25","note":"买玩具","subcategory":"儿子","detailCategory":""}]""",
+            today,
+            sourceText = "儿子买玩具30。",
+        )
+        assertEquals(1, items.size)
+        assertEquals(30.0, items[0].amount, 0.0001)
+        assertEquals("购物", items[0].category)
+        assertEquals("儿子", items[0].subcategory)
+        assertEquals("玩具模型", items[0].detailCategory)
+        assertEquals("买玩具", items[0].note)
+    }
+
+    @Test
+    fun dropsHallucinatedUsageObjectMissingFromSource() {
+        val items = parser.parse(
+            """[{"amount":30,"type":"expense","category":"购物","date":"2026-12-25","note":"买玩具","subcategory":"女儿","detailCategory":""}]""",
+            today,
+            sourceText = "儿子买玩具30。",
+        )
+        assertEquals("自己", items[0].subcategory)
+    }
+
+    @Test
     fun stripsThinkBlocksBeforeParsing() {
         val raw = """
             <think>

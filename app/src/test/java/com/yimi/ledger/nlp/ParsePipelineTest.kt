@@ -1,11 +1,16 @@
 package com.yimi.ledger.nlp
 
+import com.yimi.ledger.data.DefaultCatalog
+import com.yimi.ledger.data.db.CategoryEntity
+import com.yimi.ledger.data.model.Categories
 import com.yimi.ledger.llama.LlamaEngine
+import com.yimi.ledger.llama.LlamaRuntime
 import com.yimi.ledger.llama.ModelLifecycleManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -22,11 +27,19 @@ class ParsePipelineTest {
         private val output: String = """[{"amount":35,"type":"expense","category":"餐饮","date":"2026-12-23","note":"吃饭"}]""",
     ) : LlamaEngine {
         var loaded = false
+        var lastPrompt: String = ""
+        var lastGrammar: String = ""
+        var lastMaxTokens: Int = 0
         override fun isLoaded(): Boolean = loaded
         override suspend fun load(modelPath: String) {
             loaded = true
         }
-        override suspend fun generate(prompt: String, grammar: String, maxTokens: Int): String = output
+        override suspend fun generate(prompt: String, grammar: String, maxTokens: Int): String {
+            lastPrompt = prompt
+            lastGrammar = grammar
+            lastMaxTokens = maxTokens
+            return output
+        }
         override fun release() {
             loaded = false
         }
@@ -72,5 +85,59 @@ class ParsePipelineTest {
         val outcome = pipeline.parse("今天吃饭35。", LocalDate.of(2026, 12, 23))
         assertTrue(outcome.items.isEmpty())
         assertEquals("native-missing", outcome.fallbackReason)
+    }
+
+    @Test
+    fun parsesUsageObjectWithoutDumpingFullSubcategoryCatalog() = runBlocking {
+        val engine = FakeEngine(
+            isNativeAvailable = true,
+            output = """[{"amount":30,"type":"expense","category":"购物","date":"2026-12-25","note":"买玩具","subcategory":"儿子","detailCategory":""}]""",
+        )
+        val lifecycle = ModelLifecycleManager(engine, CoroutineScope(Dispatchers.Unconfined))
+        val pipeline = ParsePipeline(
+            l2 = L2SemanticParser(lifecycle),
+            lifecycle = lifecycle,
+            llama = engine,
+            llmModelFile = { ggufFile() },
+            categoryProvider = { productionCategories() },
+            usageObjectProvider = { listOf("自己", "儿子", "女儿") },
+        )
+        val outcome = pipeline.parse("儿子买玩具30。", LocalDate.of(2026, 12, 25))
+        assertEquals("MiniCPM5-2B", outcome.engine)
+        assertEquals(1, outcome.items.size)
+        assertEquals(30.0, outcome.items[0].amount, 0.0001)
+        assertEquals("购物", outcome.items[0].category)
+        assertEquals("儿子", outcome.items[0].subcategory)
+        assertEquals("玩具模型", outcome.items[0].detailCategory)
+        assertTrue(engine.lastPrompt.contains("儿子买玩具30。"))
+        assertTrue(engine.lastPrompt.contains("常用对象：自己、儿子、女儿"))
+        assertTrue(engine.lastPrompt.contains("玩具模型"))
+        assertFalse(engine.lastPrompt.contains("烟酒茶叶"))
+        assertTrue(engine.lastGrammar.contains("\\\"购物\\\""))
+        assertTrue(engine.lastGrammar.contains("\\\"学习教育\\\""))
+        assertTrue(engine.lastGrammar.contains("\\\"宠物\\\""))
+        assertEquals(LlamaRuntime.MAX_DECODE_TOKENS, engine.lastMaxTokens)
+        assertTrue(PromptBudget.fitsContext(engine.lastPrompt))
+    }
+
+    private fun productionCategories(): List<CategoryEntity> {
+        val roots = DefaultCatalog.categories().mapIndexed { index, category ->
+            category.copy(id = index + 1L)
+        }
+        val children = mutableListOf<CategoryEntity>()
+        var nextId = roots.size + 1L
+        roots.forEach { parent ->
+            Categories.SUBCATEGORIES[parent.name].orEmpty().forEachIndexed { index, child ->
+                children += CategoryEntity(
+                    id = nextId++,
+                    name = child,
+                    type = parent.type,
+                    parentId = parent.id,
+                    sortOrder = index,
+                    builtin = true,
+                )
+            }
+        }
+        return roots + children
     }
 }
