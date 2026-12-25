@@ -290,7 +290,7 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeLoadModel(
     }
 
     llama_context_params ctx_params = llama_context_default_params();
-    ctx_params.n_ctx = n_ctx > 0 ? static_cast<uint32_t>(n_ctx) : 2048;
+    ctx_params.n_ctx = n_ctx > 0 ? static_cast<uint32_t>(n_ctx) : 4096;
     ctx_params.n_batch = std::min<uint32_t>(ctx_params.n_ctx, 512);
     ctx_params.n_ubatch = std::min<uint32_t>(ctx_params.n_batch, 256);
     const int threads = recommended_threads(n_threads);

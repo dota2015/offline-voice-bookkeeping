@@ -97,6 +97,30 @@ class TransactionJsonParserTest {
     }
 
     @Test
+    fun keepsSemanticSecondaryCategoryFromCatalog() {
+        val items = parser.parse(
+            raw = """[{"amount":88,"type":"expense","category":"餐饮","date":"2026-12-25","note":"吃火锅","subcategory":"","detailCategory":"聚餐请客"}]""",
+            today = today,
+            sourceText = "吃火锅88",
+            allowedDetails = mapOf("餐饮" to listOf("早餐", "午餐", "聚餐请客")),
+        )
+        assertEquals("餐饮", items[0].category)
+        assertEquals("聚餐请客", items[0].detailCategory)
+        assertEquals("吃火锅", items[0].note)
+    }
+
+    @Test
+    fun dropsUnknownSecondaryCategoryMissingFromCatalogAndSource() {
+        val items = parser.parse(
+            raw = """[{"amount":88,"type":"expense","category":"餐饮","date":"2026-12-25","note":"吃火锅","subcategory":"","detailCategory":"火星消费"}]""",
+            today = today,
+            sourceText = "吃火锅88",
+            allowedDetails = mapOf("餐饮" to listOf("早餐", "午餐", "聚餐请客")),
+        )
+        assertEquals("待归类", items[0].detailCategory)
+    }
+
+    @Test
     fun dropsHallucinatedUsageObjectMissingFromSource() {
         val items = parser.parse(
             """[{"amount":30,"type":"expense","category":"购物","date":"2026-12-25","note":"买玩具","subcategory":"女儿","detailCategory":""}]""",

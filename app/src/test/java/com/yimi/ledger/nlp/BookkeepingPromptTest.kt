@@ -39,18 +39,43 @@ class BookkeepingPromptTest {
         assertTrue(prompt.contains("购物"))
         assertTrue(prompt.contains("玩具模型"))
         assertTrue(prompt.contains("\"subcategory\":\"儿子\""))
-        assertFalse(prompt.contains("烟酒茶叶"))
+        assertTrue(prompt.contains("烟酒茶叶"))
+        assertTrue(prompt.contains("打车网约车"))
+        assertTrue(prompt.contains("宽带费"))
+        assertTrue(prompt.contains("聚餐请客"))
+        assertTrue(prompt.contains("允许按语义归类"))
         assertFalse(prompt.contains("二级分类：餐饮食品="))
         assertTrue(PromptBudget.fitsContext(prompt))
         assertTrue(PromptBudget.estimateTokens(prompt) + LlamaRuntime.MAX_DECODE_TOKENS < LlamaRuntime.N_CTX)
-        assertTrue(prompt.length < 1200)
+    }
+
+    @Test
+    fun semanticUtterancesStillSeeFullSecondaryCatalog() {
+        val hotpot = productionPrompt("吃火锅88")
+        val taxi = productionPrompt("打车25")
+        val broadband = productionPrompt("交宽带费100")
+        val english = productionPrompt("给儿子报英语班2000", usageObjects = listOf("自己", "儿子", "女儿"))
+
+        listOf(hotpot, taxi, broadband, english).forEach { prompt ->
+            defaultSubcategories.values.flatten().distinct().forEach { name ->
+                assertTrue("missing secondary category $name", prompt.contains(name))
+            }
+            assertTrue(PromptBudget.fitsContext(prompt))
+        }
+        assertTrue(hotpot.contains("聚餐请客"))
+        assertTrue(taxi.contains("打车网约车"))
+        assertTrue(broadband.contains("宽带费"))
+        assertTrue(english.contains("课外培训"))
+        assertTrue(english.contains("常用对象：自己、儿子、女儿"))
     }
 
     @Test
     fun extendedCustomCatalogStillFitsContext() {
         val extraCategories = (1..40).map { "自定义分类$it" }
         val extraObjects = (1..30).map { "家人$it" }
-        val extraSubs = defaultSubcategories + mapOf(
+        val extraSubs = defaultSubcategories + extraCategories.associateWith { parent ->
+            (1..3).map { "$parent-二级$it" }
+        } + mapOf(
             "购物" to (defaultSubcategories.getValue("购物") + (1..20).map { "定制二级$it" }),
         )
         val prompt = BookkeepingPrompt.build(
@@ -64,17 +89,21 @@ class BookkeepingPromptTest {
         assertTrue(prompt.contains("儿子"))
         assertTrue(prompt.contains("女儿"))
         assertTrue(prompt.contains("自定义分类1"))
-        assertFalse(prompt.contains("家人30"))
+        assertTrue(prompt.contains("自定义分类40-二级3"))
+        assertTrue(prompt.contains("定制二级20"))
+        assertTrue(prompt.contains("家人30"))
+        assertTrue(prompt.contains("烟酒茶叶"))
         assertTrue(PromptBudget.fitsContext(prompt))
         assertTrue(PromptBudget.headroom(prompt) >= LlamaRuntime.MIN_DECODE_HEADROOM)
     }
 
     @Test
-    fun fullSubcategoryDumpIsExcludedFromDefaultPrompt() {
+    fun fullSubcategoryCatalogIsIncludedInDefaultPrompt() {
         val prompt = productionPrompt("今天吃饭35。")
-        assertFalse(prompt.contains("烟酒茶叶"))
-        assertFalse(prompt.contains("打车网约车"))
-        assertFalse(prompt.contains("信用卡年费"))
+        defaultSubcategories.values.flatten().distinct().forEach { name ->
+            assertTrue("missing secondary category $name", prompt.contains(name))
+        }
+        assertTrue(prompt.contains("二级分类：餐饮="))
         assertFalse(prompt.contains("原话相关二级分类"))
     }
 

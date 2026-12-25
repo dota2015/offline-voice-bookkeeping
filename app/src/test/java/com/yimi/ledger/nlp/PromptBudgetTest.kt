@@ -20,8 +20,8 @@ class PromptBudgetTest {
         val estimated = PromptBudget.estimateTokens(bloated)
         assertTrue(estimated > 700)
         assertFalse(PromptBudget.fitsContext(bloated, nCtx = 1024, maxTokens = 128))
-        assertTrue(LlamaRuntime.N_CTX >= 2048)
+        assertTrue(LlamaRuntime.N_CTX >= 4096)
         assertTrue(LlamaRuntime.MAX_DECODE_TOKENS >= 128)
-        assertTrue(LlamaRuntime.N_CTX - LlamaRuntime.MAX_DECODE_TOKENS >= 1024)
+        assertTrue(LlamaRuntime.N_CTX - LlamaRuntime.MAX_DECODE_TOKENS >= 2048)
     }
 }

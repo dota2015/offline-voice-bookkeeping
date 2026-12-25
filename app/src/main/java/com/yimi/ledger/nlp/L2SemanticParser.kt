@@ -57,7 +57,13 @@ class L2SemanticParser(
         val inferMs = System.currentTimeMillis() - inferStarted
         onStage("解析结果")
         return L2ParseResult(
-            items = jsonParser.parse(raw, today, text),
+            items = jsonParser.parse(
+                raw = raw,
+                today = today,
+                sourceText = text,
+                allowedCategories = categories,
+                allowedDetails = subcategories,
+            ),
             rawOutput = raw,
             loadMs = loadMs,
             inferMs = inferMs,

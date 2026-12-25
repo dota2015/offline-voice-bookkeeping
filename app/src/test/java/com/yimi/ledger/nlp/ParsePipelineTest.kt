@@ -10,7 +10,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -88,7 +87,7 @@ class ParsePipelineTest {
     }
 
     @Test
-    fun parsesUsageObjectWithoutDumpingFullSubcategoryCatalog() = runBlocking {
+    fun parsesUsageObjectWithFullSubcategoryCatalog() = runBlocking {
         val engine = FakeEngine(
             isNativeAvailable = true,
             output = """[{"amount":30,"type":"expense","category":"购物","date":"2026-12-25","note":"买玩具","subcategory":"儿子","detailCategory":""}]""",
@@ -112,7 +111,9 @@ class ParsePipelineTest {
         assertTrue(engine.lastPrompt.contains("儿子买玩具30。"))
         assertTrue(engine.lastPrompt.contains("常用对象：自己、儿子、女儿"))
         assertTrue(engine.lastPrompt.contains("玩具模型"))
-        assertFalse(engine.lastPrompt.contains("烟酒茶叶"))
+        assertTrue(engine.lastPrompt.contains("烟酒茶叶"))
+        assertTrue(engine.lastPrompt.contains("聚餐请客"))
+        assertTrue(engine.lastPrompt.contains("宽带费"))
         assertTrue(engine.lastGrammar.contains("\\\"购物\\\""))
         assertTrue(engine.lastGrammar.contains("\\\"学习教育\\\""))
         assertTrue(engine.lastGrammar.contains("\\\"宠物\\\""))

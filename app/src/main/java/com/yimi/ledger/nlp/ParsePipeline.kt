@@ -64,14 +64,15 @@ class ParsePipeline(
         val categoryRows = runCatching { categoryProvider() }.getOrDefault(emptyList())
         val roots = categoryRows.filter { it.parentId == null }
         val categories = roots.map { it.name }.ifEmpty { com.yimi.ledger.data.model.Categories.EXPENSE + com.yimi.ledger.data.model.Categories.INCOME + "转账" }
-        val subcategories = categoryRows
+        val subcategories = linkedMapOf<String, List<String>>()
+        categoryRows
             .filter { it.parentId != null }
             .groupBy { it.parentId!! }
-            .mapNotNull { (parentId, children) ->
-                val parent = roots.firstOrNull { it.id == parentId } ?: return@mapNotNull null
-                parent.name to children.sortedBy { it.sortOrder }.map { it.name }
+            .forEach { (parentId, children) ->
+                val parent = roots.firstOrNull { it.id == parentId } ?: return@forEach
+                val names = children.sortedBy { it.sortOrder }.map { it.name }
+                subcategories[parent.name] = (subcategories[parent.name].orEmpty() + names).distinct()
             }
-            .toMap()
         val usageObjects = runCatching { usageObjectProvider() }.getOrDefault(emptyList())
         val parsed = runCatching {
             l2.parseDetailed(
