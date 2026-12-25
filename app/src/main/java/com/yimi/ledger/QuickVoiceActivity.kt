@@ -60,6 +60,8 @@ class QuickVoiceActivity : ComponentActivity() {
         setContent {
             YimiTheme {
                 val voice by voiceViewModel.state.collectAsState()
+                val categories by container.books.observeCategories().collectAsState(initial = emptyList())
+                val usageObjects by container.books.observeUsageObjects().collectAsState(initial = emptyList())
                 val init by container.modelManager.initState.collectAsState()
                 val scope = rememberCoroutineScope()
                 if (!init.done || init.running) {
@@ -119,6 +121,8 @@ class QuickVoiceActivity : ComponentActivity() {
                                 rawText = voice.rawText,
                                 drafts = voice.drafts,
                                 parseError = voice.error,
+                                categoryRows = categories,
+                                usageObjects = usageObjects.map { it.name },
                                 onChange = voiceViewModel::updateDrafts,
                                 onSave = {
                                     scope.launch {

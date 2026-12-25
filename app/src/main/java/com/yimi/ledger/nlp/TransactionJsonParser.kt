@@ -19,7 +19,7 @@ class TransactionJsonParser(
         isLenient = true
     }
 
-    fun parse(raw: String, today: LocalDate = LocalDate.now()): List<ParsedTransaction> {
+    fun parse(raw: String, today: LocalDate = LocalDate.now(), sourceText: String? = null): List<ParsedTransaction> {
         val cleaned = stripThinkBlocks(raw)
         val payload = extractJson(cleaned) ?: return recover(cleaned, today)
         val parsed = runCatching { json.parseToJsonElement(payload) }.getOrNull()
@@ -30,11 +30,11 @@ class TransactionJsonParser(
             is JsonObject -> listOf(parsed)
             else -> emptyList()
         }
-        val items = objects.mapNotNull { toTransaction(it, today) }
-        return items.ifEmpty { recover(cleaned, today) }
+        val items = objects.mapNotNull { toTransaction(it, today, sourceText) }
+        return items.ifEmpty { recover(cleaned, today, sourceText) }
     }
 
-    private fun toTransaction(obj: JsonObject, today: LocalDate): ParsedTransaction? {
+    private fun toTransaction(obj: JsonObject, today: LocalDate, sourceText: String? = null): ParsedTransaction? {
         val amount = readAmount(obj) ?: return null
         if (amount <= 0.0) return null
         val typeRaw = readString(obj, "type").orEmpty().lowercase()
@@ -46,11 +46,14 @@ class TransactionJsonParser(
         val category = Categories.normalize(type, readString(obj, "category").orEmpty().ifBlank { "其他" })
         val date = normalizeDate(readString(obj, "date"), today)
         val note = readString(obj, "note").orEmpty()
-        val subcategory = readString(obj, "subcategory").orEmpty().trim().ifBlank { null }
-        val detailCategory = readString(obj, "detailCategory").orEmpty().trim().ifBlank {
-            Categories.guessSubcategory(category, "$note ${readString(obj, "rawText").orEmpty()}")
+        val rawObject = readString(obj, "subcategory").orEmpty().trim()
+        val subcategory = rawObject.takeIf { it.isNotBlank() && (sourceText == null || sourceText.contains(it)) }
+        val rawDetailCategory = readString(obj, "detailCategory").orEmpty().trim()
+        val detailCategory = rawDetailCategory.takeIf { it.isNotBlank() && (sourceText == null || sourceText.contains(it)) } ?: run {
+            Categories.guessSubcategory(category, sourceText ?: "$note ${readString(obj, "rawText").orEmpty()}")
         }
-        return ParsedTransaction(amount, type, category, date, note, subcategory = subcategory, detailCategory = detailCategory).sanitized()
+        val safeNote = note.takeIf { sourceText == null || sharesText(it, sourceText) } ?: sourceText.orEmpty()
+        return ParsedTransaction(amount, type, category, date, safeNote, subcategory = subcategory, detailCategory = detailCategory).sanitized()
     }
 
     private fun readAmount(obj: JsonObject): Double? {
@@ -105,13 +108,13 @@ class TransactionJsonParser(
     /**
      * Recover complete objects from truncated / malformed model output.
      */
-    fun recover(raw: String, today: LocalDate = LocalDate.now()): List<ParsedTransaction> {
+    fun recover(raw: String, today: LocalDate = LocalDate.now(), sourceText: String? = null): List<ParsedTransaction> {
         val matches = OBJECT_REGEX.findAll(raw).toList()
         if (matches.isEmpty()) return emptyList()
         return matches.mapNotNull { match ->
             runCatching {
                 val obj = json.parseToJsonElement(match.value) as? JsonObject ?: return@mapNotNull null
-                toTransaction(obj, today)
+                toTransaction(obj, today, sourceText)
             }.getOrNull()
         }
     }
@@ -120,5 +123,11 @@ class TransactionJsonParser(
         private val OBJECT_REGEX = Regex("""\{[^{}]*\}""")
         private val AMOUNT_IN_TEXT = Regex("""\d+(?:\.\d+)?""")
         private val THINK_BLOCK = Regex("""<think>[\s\S]*?</think>""", RegexOption.IGNORE_CASE)
+
+        private fun sharesText(candidate: String, source: String): Boolean {
+            val sourceChars = source.filter { it.isLetterOrDigit() }.toSet()
+            val candidateChars = candidate.filter { it.isLetterOrDigit() }
+            return candidateChars.any { it in sourceChars }
+        }
     }
 }

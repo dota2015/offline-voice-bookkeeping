@@ -18,7 +18,7 @@ object BookkeepingPrompt {
         val today = dateTable.iso("今天") ?: dateTable.today.toString()
         val yesterday = dateTable.iso("昨天") ?: dateTable.today.minusDays(1).toString()
         val instruction = """
-解析记账，只输出 JSON 数组。字段 amount,type,category,date,note,subcategory,detailCategory。subcategory 填写使用对象，例如“妹妹买玩具36”中的“妹妹”，没有对象时填空字符串。detailCategory 填写二级分类，没有匹配时填空字符串。
+解析记账，只输出 JSON 数组。字段 amount,type,category,date,note,subcategory,detailCategory。subcategory 填写用户原话中明确提到的使用对象，没有对象时填空字符串。detailCategory 填写用户原话中明确提到的二级分类，没有匹配时填空字符串。
 type 为 expense、income 或 transfer。
 可选一级分类：${categories.joinToString("、") { Categories.displayName(it) }}。
 二级分类：${subcategories.entries.joinToString("；") { "${Categories.displayName(it.key)}=${it.value.joinToString("、")}" }}
