@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.padding
@@ -74,6 +75,9 @@ class MainActivity : ComponentActivity() {
             YimiTheme {
                 var tab by remember { mutableStateOf(Tab.HOME) }
                 var overlay by remember { mutableStateOf<Overlay?>(null) }
+                BackHandler(enabled = overlay != null) {
+                    overlay = if (overlay == Overlay.DIAGNOSTICS) Overlay.MODELS else null
+                }
                 val init by container.modelManager.initState.collectAsState()
                 val modelStates by container.modelManager.states.collectAsState()
                 val accounts by container.books.observeAccounts().collectAsState(initial = emptyList())
