@@ -56,6 +56,7 @@ fun ConfirmSheet(
     parseError: String? = null,
     categoryRows: List<CategoryEntity> = emptyList(),
     usageObjects: List<String> = emptyList(),
+    onDelete: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -104,6 +105,18 @@ fun ConfirmSheet(
                 Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (onDelete != null) {
+                    Text(
+                        "删除",
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onDelete)
+                            .padding(horizontal = 4.dp, vertical = 10.dp),
+                        color = ExpenseRed,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 Text(
                     "+ 再加一笔",
                     modifier = Modifier

@@ -438,63 +438,52 @@ fun HomeScreen(
     }
 
     editing?.let { entity ->
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { editing = null },
-            confirmButton = {
-                TextButton(onClick = {
-                    homeViewModel.update(entity)
-                    editing = null
-                }) { Text("保存", color = Ink, fontWeight = FontWeight.SemiBold) }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = {
-                        homeViewModel.delete(entity)
-                        editing = null
-                    }) { Text("删除", color = ExpenseRed) }
-                    TextButton(onClick = { editing = null }) { Text("取消", color = InkSecondary) }
-                }
-            },
-            title = { Text("编辑账单", fontWeight = FontWeight.Bold) },
-            text = {
-                ConfirmSheet(
-                    rawText = entity.rawText.orEmpty(),
-                    drafts = listOf(
-                        ParsedTransaction(
-                            entity.amount,
-                            entity.type,
-                            entity.category,
-                            entity.date,
-                            entity.note,
-                            subcategory = entity.subcategory,
-                            detailCategory = entity.detailCategory,
-                        ),
-                    ),
-                    onChange = { list ->
-                        val first = list.first()
-                        editing = entity.copy(
-                            amount = first.amount,
-                            type = first.type,
-                            category = first.category,
-                            date = first.date,
-                            note = first.note,
-                            subcategory = first.subcategory,
-                            detailCategory = first.detailCategory,
-                        )
-                    },
-                    onSave = {
-                        editing?.let(homeViewModel::update)
-                        editing = null
-                    },
-                    onDismiss = { editing = null },
-                    compactActions = true,
-                    accounts = accounts,
-                    categoryRows = categoryRows,
-                    usageObjects = usageObjects.map { it.name },
-                )
-            },
+            sheetState = sheetState,
             containerColor = SurfaceWhite,
-        )
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            tonalElevation = 0.dp,
+        ) {
+            ConfirmSheet(
+                rawText = entity.rawText.orEmpty(),
+                drafts = listOf(
+                    ParsedTransaction(
+                        entity.amount,
+                        entity.type,
+                        entity.category,
+                        entity.date,
+                        entity.note,
+                        subcategory = entity.subcategory,
+                        detailCategory = entity.detailCategory,
+                    ),
+                ),
+                onChange = { list ->
+                    val first = list.first()
+                    editing = entity.copy(
+                        amount = first.amount,
+                        type = first.type,
+                        category = first.category,
+                        date = first.date,
+                        note = first.note,
+                        subcategory = first.subcategory,
+                        detailCategory = first.detailCategory,
+                    )
+                },
+                onSave = {
+                    editing?.let(homeViewModel::update)
+                    editing = null
+                },
+                onDismiss = { editing = null },
+                accounts = accounts,
+                categoryRows = categoryRows,
+                usageObjects = usageObjects.map { it.name },
+                onDelete = {
+                    homeViewModel.delete(entity)
+                    editing = null
+                },
+            )
+        }
     }
 }
 
