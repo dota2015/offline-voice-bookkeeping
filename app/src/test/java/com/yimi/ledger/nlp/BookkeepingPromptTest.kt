@@ -3,6 +3,7 @@ package com.yimi.ledger.nlp
 import com.yimi.ledger.data.DefaultCatalog
 import com.yimi.ledger.data.model.Categories
 import com.yimi.ledger.llama.LlamaRuntime
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,27 +27,52 @@ class BookkeepingPromptTest {
         assertFalse(prompt.contains("<|im_start|>assistant\n<think>\n昨天"))
         assertTrue(prompt.contains("只输出 JSON"))
         assertTrue(prompt.contains("今天=2026-12-25"))
+        assertEquals("昨天打车25", userTurn(prompt))
+        assertTrue(systemTurn(prompt).contains("禁止编造用户没有说出的金额"))
         assertTrue(PromptBudget.fitsContext(prompt))
     }
 
     @Test
     fun productionCatalogPromptKeepsUsageObjectAndFitsContext() {
-        val prompt = productionPrompt("儿子买玩具30。", usageObjects = listOf("自己", "儿子", "女儿"))
+        val prompt = productionPrompt("女儿买玩具35。", usageObjects = listOf("自己", "儿子", "女儿"))
 
-        assertTrue(prompt.contains("儿子买玩具30。"))
+        assertTrue(prompt.contains("女儿买玩具35。"))
         assertTrue(prompt.contains("常用对象：自己、儿子、女儿"))
+        assertTrue(prompt.contains("原话出现女儿就填女儿"))
         assertTrue(prompt.contains("category 必须使用下列名称："))
         assertTrue(prompt.contains("购物"))
         assertTrue(prompt.contains("玩具模型"))
-        assertTrue(prompt.contains("\"subcategory\":\"儿子\""))
         assertTrue(prompt.contains("烟酒茶叶"))
         assertTrue(prompt.contains("打车网约车"))
         assertTrue(prompt.contains("宽带费"))
         assertTrue(prompt.contains("聚餐请客"))
         assertTrue(prompt.contains("允许按语义归类"))
         assertFalse(prompt.contains("二级分类：餐饮食品="))
+        assertEquals("女儿买玩具35。", userTurn(prompt))
+        assertFalse(systemTurn(prompt).contains("女儿买玩具35。"))
         assertTrue(PromptBudget.fitsContext(prompt))
         assertTrue(PromptBudget.estimateTokens(prompt) + LlamaRuntime.MAX_DECODE_TOKENS < LlamaRuntime.N_CTX)
+    }
+
+    @Test
+    fun promptDoesNotEmbedConcreteFewShotBills() {
+        val prompt = productionPrompt("女儿买玩具35。", usageObjects = listOf("自己", "儿子", "女儿"))
+
+        assertFalse(prompt.contains("儿子买玩具30"))
+        assertFalse(prompt.contains("吃火锅88"))
+        assertFalse(prompt.contains("支付宝转微信500"))
+        assertFalse(prompt.contains("\"amount\":30"))
+        assertFalse(prompt.contains("\"amount\":88"))
+        assertFalse(prompt.contains("\"amount\":500"))
+        assertFalse(systemTurn(prompt).contains("30"))
+        assertFalse(systemTurn(prompt).contains("88"))
+        assertFalse(systemTurn(prompt).contains("500"))
+        assertTrue(prompt.contains("玩具模型"))
+        assertTrue(prompt.contains("聚餐请客"))
+        assertTrue(prompt.contains("常用对象：自己、儿子、女儿"))
+        assertTrue(prompt.contains("只解析用户消息里实际提到的账单"))
+        assertTrue(PromptBudget.fitsContext(prompt))
+        assertTrue(LlamaRuntime.N_CTX == 4096)
     }
 
     @Test
@@ -67,6 +93,8 @@ class BookkeepingPromptTest {
         assertTrue(broadband.contains("宽带费"))
         assertTrue(english.contains("课外培训"))
         assertTrue(english.contains("常用对象：自己、儿子、女儿"))
+        assertEquals("吃火锅88", userTurn(hotpot))
+        assertFalse(systemTurn(hotpot).contains("吃火锅88"))
     }
 
     @Test
@@ -117,4 +145,12 @@ class BookkeepingPromptTest {
         subcategories = defaultSubcategories,
         usageObjects = usageObjects,
     )
+
+    private fun systemTurn(prompt: String): String {
+        return prompt.substringAfter("<|im_start|>system\n").substringBefore("<|im_end|>")
+    }
+
+    private fun userTurn(prompt: String): String {
+        return prompt.substringAfter("<|im_start|>user\n").substringBefore("<|im_end|>")
+    }
 }

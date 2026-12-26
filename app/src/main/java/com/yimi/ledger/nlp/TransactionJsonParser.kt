@@ -25,19 +25,26 @@ class TransactionJsonParser(
         sourceText: String? = null,
         allowedCategories: List<String> = emptyList(),
         allowedDetails: Map<String, List<String>> = emptyMap(),
+        usageObjects: List<String> = emptyList(),
     ): List<ParsedTransaction> {
         val cleaned = stripThinkBlocks(raw)
-        val payload = extractJson(cleaned) ?: return recover(cleaned, today, sourceText, allowedCategories, allowedDetails)
+        val payload = extractJson(cleaned)
+            ?: return recover(cleaned, today, sourceText, allowedCategories, allowedDetails, usageObjects)
         val parsed = runCatching { json.parseToJsonElement(payload) }.getOrNull()
-            ?: return recover(cleaned, today, sourceText, allowedCategories, allowedDetails)
+            ?: return recover(cleaned, today, sourceText, allowedCategories, allowedDetails, usageObjects)
 
         val objects = when (parsed) {
             is JsonArray -> parsed.mapNotNull { it as? JsonObject }
             is JsonObject -> listOf(parsed)
             else -> emptyList()
         }
-        val items = objects.mapNotNull { toTransaction(it, today, sourceText, allowedCategories, allowedDetails) }
-        return items.ifEmpty { recover(cleaned, today, sourceText, allowedCategories, allowedDetails) }
+        val items = objects.mapNotNull {
+            toTransaction(it, today, sourceText, allowedCategories, allowedDetails, usageObjects)
+        }
+        val resolved = items.ifEmpty {
+            recoverObjects(cleaned, today, sourceText, allowedCategories, allowedDetails, usageObjects)
+        }
+        return groundToSource(resolved, sourceText)
     }
 
     private fun toTransaction(
@@ -46,6 +53,7 @@ class TransactionJsonParser(
         sourceText: String? = null,
         allowedCategories: List<String> = emptyList(),
         allowedDetails: Map<String, List<String>> = emptyMap(),
+        usageObjects: List<String> = emptyList(),
     ): ParsedTransaction? {
         val amount = readAmount(obj) ?: return null
         if (amount <= 0.0) return null
@@ -64,7 +72,7 @@ class TransactionJsonParser(
         val date = normalizeDate(readString(obj, "date"), today)
         val note = readString(obj, "note").orEmpty()
         val rawObject = readString(obj, "subcategory").orEmpty().trim()
-        val subcategory = rawObject.takeIf { it.isNotBlank() && (sourceText == null || sourceText.contains(it)) }
+        val subcategory = resolveUsageObject(rawObject, sourceText, usageObjects)
         val rawDetailCategory = readString(obj, "detailCategory").orEmpty().trim()
         val catalogDetails = allowedDetails[category].orEmpty().ifEmpty {
             Categories.subcategoriesFor(category)
@@ -138,15 +146,56 @@ class TransactionJsonParser(
         sourceText: String? = null,
         allowedCategories: List<String> = emptyList(),
         allowedDetails: Map<String, List<String>> = emptyMap(),
+        usageObjects: List<String> = emptyList(),
+    ): List<ParsedTransaction> {
+        return groundToSource(
+            recoverObjects(raw, today, sourceText, allowedCategories, allowedDetails, usageObjects),
+            sourceText,
+        )
+    }
+
+    private fun recoverObjects(
+        raw: String,
+        today: LocalDate,
+        sourceText: String?,
+        allowedCategories: List<String>,
+        allowedDetails: Map<String, List<String>>,
+        usageObjects: List<String>,
     ): List<ParsedTransaction> {
         val matches = OBJECT_REGEX.findAll(raw).toList()
         if (matches.isEmpty()) return emptyList()
         return matches.mapNotNull { match ->
             runCatching {
                 val obj = json.parseToJsonElement(match.value) as? JsonObject ?: return@mapNotNull null
-                toTransaction(obj, today, sourceText, allowedCategories, allowedDetails)
+                toTransaction(obj, today, sourceText, allowedCategories, allowedDetails, usageObjects)
             }.getOrNull()
         }
+    }
+
+    private fun groundToSource(
+        items: List<ParsedTransaction>,
+        sourceText: String?,
+    ): List<ParsedTransaction> {
+        if (sourceText.isNullOrBlank() || items.isEmpty()) return items
+        val mentioned = SourceAmountExtractor.extract(sourceText)
+        if (mentioned.isEmpty()) return items
+        return items.filter { item -> SourceAmountExtractor.matches(sourceText, item.amount) }
+    }
+
+    private fun resolveUsageObject(
+        rawObject: String,
+        sourceText: String?,
+        usageObjects: List<String>,
+    ): String? {
+        if (sourceText == null) return rawObject.ifBlank { null }
+        if (rawObject.isNotBlank() && sourceText.contains(rawObject)) return rawObject
+        val mentioned = BookkeepingPrompt.selectUsageObjects(usageObjects)
+            .filter { it != "自己" && sourceText.contains(it) }
+            .distinct()
+        val specific = mentioned.filter { candidate ->
+            mentioned.none { other -> other.length > candidate.length && other.contains(candidate) }
+        }
+        return specific.singleOrNull()
     }
 
     private fun guessDetailCategory(

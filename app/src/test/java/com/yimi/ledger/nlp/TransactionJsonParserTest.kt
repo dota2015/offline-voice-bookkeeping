@@ -143,4 +143,78 @@ class TransactionJsonParserTest {
         assertEquals(25.0, items[0].amount, 0.0001)
         assertEquals("打车", items[0].note)
     }
+
+    @Test
+    fun dropsPhantomBillsWhoseAmountIsMissingFromSource() {
+        val items = parser.parse(
+            raw = """
+                [
+                  {"amount":35,"type":"expense","category":"购物","date":"2026-12-26","note":"买玩具","subcategory":"女儿","detailCategory":"玩具模型"},
+                  {"amount":88,"type":"expense","category":"餐饮","date":"2026-12-26","note":"吃饭","subcategory":"","detailCategory":""}
+                ]
+            """.trimIndent(),
+            today = today,
+            sourceText = "女儿买玩具35。",
+            usageObjects = listOf("自己", "儿子", "女儿"),
+        )
+        assertEquals(1, items.size)
+        assertEquals(35.0, items[0].amount, 0.0001)
+        assertEquals("购物", items[0].category)
+        assertEquals("女儿", items[0].subcategory)
+        assertEquals("玩具模型", items[0].detailCategory)
+    }
+
+    @Test
+    fun keepsBothGroundedAmountsInMultiBillUtterance() {
+        val items = parser.parse(
+            raw = """
+                [
+                  {"amount":35,"type":"expense","category":"餐饮","date":"2026-12-23","note":"午饭","subcategory":"","detailCategory":""},
+                  {"amount":20,"type":"expense","category":"交通","date":"2026-12-23","note":"打车","subcategory":"","detailCategory":""}
+                ]
+            """.trimIndent(),
+            today = today,
+            sourceText = "午饭35打车20",
+        )
+        assertEquals(2, items.size)
+        assertEquals(35.0, items[0].amount, 0.0001)
+        assertEquals(20.0, items[1].amount, 0.0001)
+    }
+
+    @Test
+    fun keepsChineseNumeralAmountFromSource() {
+        val items = parser.parse(
+            raw = """[{"amount":35,"type":"expense","category":"购物","date":"2026-12-26","note":"买玩具","subcategory":"女儿","detailCategory":"玩具模型"}]""",
+            today = today,
+            sourceText = "女儿买玩具三十五块",
+            usageObjects = listOf("自己", "儿子", "女儿"),
+        )
+        assertEquals(1, items.size)
+        assertEquals(35.0, items[0].amount, 0.0001)
+        assertEquals("女儿", items[0].subcategory)
+    }
+
+    @Test
+    fun recoversDaughterUsageObjectWhenModelCopiesWrongName() {
+        val items = parser.parse(
+            raw = """[{"amount":35,"type":"expense","category":"购物","date":"2026-12-26","note":"买玩具","subcategory":"儿子","detailCategory":"玩具模型"}]""",
+            today = today,
+            sourceText = "女儿买玩具35。",
+            usageObjects = listOf("自己", "儿子", "女儿"),
+        )
+        assertEquals(1, items.size)
+        assertEquals("女儿", items[0].subcategory)
+    }
+
+    @Test
+    fun recoversDaughterUsageObjectWhenModelLeavesItBlank() {
+        val items = parser.parse(
+            raw = """[{"amount":35,"type":"expense","category":"购物","date":"2026-12-26","note":"买玩具","subcategory":"","detailCategory":""}]""",
+            today = today,
+            sourceText = "女儿买玩具35。",
+            usageObjects = listOf("自己", "儿子", "女儿"),
+        )
+        assertEquals("女儿", items[0].subcategory)
+        assertEquals("玩具模型", items[0].detailCategory)
+    }
 }

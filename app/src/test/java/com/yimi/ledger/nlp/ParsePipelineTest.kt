@@ -119,6 +119,42 @@ class ParsePipelineTest {
         assertTrue(engine.lastGrammar.contains("\\\"宠物\\\""))
         assertEquals(LlamaRuntime.MAX_DECODE_TOKENS, engine.lastMaxTokens)
         assertTrue(PromptBudget.fitsContext(engine.lastPrompt))
+        assertTrue(engine.lastPrompt.contains("<|im_start|>user\n儿子买玩具30。<|im_end|>"))
+        assertTrue(!engine.lastPrompt.contains("吃火锅88"))
+        assertTrue(!engine.lastPrompt.contains("支付宝转微信500"))
+    }
+
+    @Test
+    fun dropsPhantomExampleBillAndKeepsDaughterUsageObject() = runBlocking {
+        val engine = FakeEngine(
+            isNativeAvailable = true,
+            output = """
+                [
+                  {"amount":35,"type":"expense","category":"购物","date":"2026-12-26","note":"买玩具","subcategory":"女儿","detailCategory":"玩具模型"},
+                  {"amount":88,"type":"expense","category":"餐饮","date":"2026-12-26","note":"吃饭","subcategory":"","detailCategory":""}
+                ]
+            """.trimIndent(),
+        )
+        val lifecycle = ModelLifecycleManager(engine, CoroutineScope(Dispatchers.Unconfined))
+        val pipeline = ParsePipeline(
+            l2 = L2SemanticParser(lifecycle),
+            lifecycle = lifecycle,
+            llama = engine,
+            llmModelFile = { ggufFile() },
+            categoryProvider = { productionCategories() },
+            usageObjectProvider = { listOf("自己", "儿子", "女儿") },
+        )
+        val outcome = pipeline.parse("女儿买玩具35。", LocalDate.of(2026, 12, 26))
+        assertEquals("MiniCPM5-2B", outcome.engine)
+        assertEquals(1, outcome.items.size)
+        assertEquals(35.0, outcome.items[0].amount, 0.0001)
+        assertEquals("购物", outcome.items[0].category)
+        assertEquals("女儿", outcome.items[0].subcategory)
+        assertEquals("玩具模型", outcome.items[0].detailCategory)
+        assertTrue(engine.lastPrompt.contains("<|im_start|>user\n女儿买玩具35。<|im_end|>"))
+        assertTrue(engine.lastPrompt.contains("常用对象：自己、儿子、女儿"))
+        assertTrue(!engine.lastPrompt.contains("儿子买玩具30"))
+        assertTrue(!engine.lastPrompt.contains("吃火锅88"))
     }
 
     private fun productionCategories(): List<CategoryEntity> {
