@@ -63,6 +63,7 @@ class L2SemanticParser(
                 sourceText = text,
                 allowedCategories = categories,
                 allowedDetails = subcategories,
+                usageObjects = usageObjects,
             ),
             rawOutput = raw,
             loadMs = loadMs,

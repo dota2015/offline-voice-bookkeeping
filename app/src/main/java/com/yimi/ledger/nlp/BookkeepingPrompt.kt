@@ -4,13 +4,18 @@ import com.yimi.ledger.data.model.Categories
 
 object BookkeepingPrompt {
     /**
-     * Compact MiniCPM5 ChatML prompt. Thinking stays off so GBNF can emit JSON
+     * MiniCPM5 ChatML prompt. Static rules stay in the system turn and the
+     * user turn contains only the utterance, so a 2B model cannot copy
+     * few-shot amounts into JSON. Thinking stays off so GBNF can emit JSON
      * immediately. Relative dates are resolved later by DateReferenceBuilder,
      * so the prompt only needs today/yesterday anchors.
      *
      * The full secondary-category catalog stays in the prompt so the model can
      * classify by meaning, for example 吃火锅 → 聚餐请客. Names are serialized
      * with internal primary-category labels to avoid extra display-name tokens.
+     *
+     * ChatML follows MiniCPM5 tokenizer.chat_template with thinking disabled:
+     * bos + system + user + assistant + empty think block.
      */
     fun build(
         userText: String,
@@ -29,8 +34,12 @@ object BookkeepingPrompt {
             .ifBlank { (Categories.EXPENSE + Categories.INCOME + "转账").distinct().joinToString("、") }
         val objectLine = selectUsageObjects(usageObjects).joinToString("、")
         val subcategoryLine = formatSubcategories(subcategories)
-        val instruction = buildString {
+        val system = buildString {
+            append("关闭思考，只输出 JSON。\n")
             append("解析记账，只输出 JSON 数组。字段 amount,type,category,date,note,subcategory,detailCategory。\n")
+            append("只解析用户消息里实际提到的账单，有几笔就输出几笔。")
+            append("禁止编造用户没有说出的金额、商品、分类或额外账单。")
+            append("amount 必须来自用户原话中的金额。\n")
             append("type 为 expense、income 或 transfer。category 必须使用下列名称：")
             append(categoryLine)
             append("。\n")
@@ -40,23 +49,19 @@ object BookkeepingPrompt {
                 append(subcategoryLine)
             }
             append('\n')
-            append("subcategory 填用户原话中的使用对象，没有则填空字符串。常用对象：")
+            append("subcategory 必须填写用户原话中出现的使用对象原词，原话出现女儿就填女儿；没有提到对象则填空字符串。常用对象：")
             append(objectLine)
             append("。\n")
-            append("今天=$today，昨天=$yesterday。date 用 YYYY-MM-DD。转账时 note 写清账户。\n")
-            append("例：儿子买玩具30 → [{\"amount\":30,\"type\":\"expense\",\"category\":\"购物\",\"date\":\"$today\",\"note\":\"买玩具\",\"subcategory\":\"儿子\",\"detailCategory\":\"玩具模型\"}]\n")
-            append("例：吃火锅88 → [{\"amount\":88,\"type\":\"expense\",\"category\":\"餐饮\",\"date\":\"$today\",\"note\":\"吃火锅\",\"subcategory\":\"\",\"detailCategory\":\"聚餐请客\"}]\n")
-            append("例：支付宝转微信500 → [{\"amount\":500,\"type\":\"transfer\",\"category\":\"转账\",\"date\":\"$today\",\"note\":\"支付宝转微信\",\"subcategory\":\"\",\"detailCategory\":\"\"}]\n")
-            append("用户：$userText")
+            append("今天=$today，昨天=$yesterday。date 用 YYYY-MM-DD。转账时 note 写清账户。")
         }
 
         return buildString {
             append("<s>")
             append("<|im_start|>system\n")
-            append("关闭思考，只输出 JSON。")
+            append(system)
             append("<|im_end|>\n")
             append("<|im_start|>user\n")
-            append(instruction)
+            append(userText)
             append("<|im_end|>\n")
             append("<|im_start|>assistant\n")
             append("<think>\n\n</think>\n\n")
