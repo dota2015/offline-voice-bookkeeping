@@ -2,6 +2,7 @@ package com.yimi.ledger.nlp
 
 import com.yimi.ledger.data.model.ParsedTransaction
 import com.yimi.ledger.data.model.Categories
+import com.yimi.ledger.llama.LlamaRuntime
 import com.yimi.ledger.llama.ModelLifecycleManager
 import java.time.LocalDate
 
@@ -52,11 +53,17 @@ class L2SemanticParser(
         val loadMs = System.currentTimeMillis() - loadStarted
         onStage("推理中")
         val inferStarted = System.currentTimeMillis()
-        val raw = lifecycle.generate(prompt, GbnfGrammar.dynamic(categories), maxTokens = 128)
+        val raw = lifecycle.generate(prompt, GbnfGrammar.dynamic(categories), maxTokens = LlamaRuntime.MAX_DECODE_TOKENS)
         val inferMs = System.currentTimeMillis() - inferStarted
         onStage("解析结果")
         return L2ParseResult(
-            items = jsonParser.parse(raw, today, text),
+            items = jsonParser.parse(
+                raw = raw,
+                today = today,
+                sourceText = text,
+                allowedCategories = categories,
+                allowedDetails = subcategories,
+            ),
             rawOutput = raw,
             loadMs = loadMs,
             inferMs = inferMs,

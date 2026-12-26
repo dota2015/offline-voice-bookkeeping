@@ -290,7 +290,7 @@ Java_com_yimi_ledger_llama_LlamaBridge_nativeLoadModel(
     }
 
     llama_context_params ctx_params = llama_context_default_params();
-    ctx_params.n_ctx = n_ctx > 0 ? static_cast<uint32_t>(n_ctx) : 1024;
+    ctx_params.n_ctx = n_ctx > 0 ? static_cast<uint32_t>(n_ctx) : 4096;
     ctx_params.n_batch = std::min<uint32_t>(ctx_params.n_ctx, 512);
     ctx_params.n_ubatch = std::min<uint32_t>(ctx_params.n_batch, 256);
     const int threads = recommended_threads(n_threads);
@@ -412,7 +412,9 @@ static jbyteArray native_generate_bytes(
     note_stage("tokenize_done tokens=" + std::to_string(n_prompt));
 
     const int n_ctx = static_cast<int>(llama_n_ctx(handle->ctx));
-    if (n_prompt >= n_ctx) {
+    const int limit = max_tokens > 0 ? max_tokens : 128;
+    const int headroom = n_ctx - n_prompt;
+    if (n_prompt >= n_ctx || headroom < 16) {
         set_error("提示词超过上下文长度");
         return utf8_to_jbytes(env, "");
     }
@@ -425,11 +427,11 @@ static jbyteArray native_generate_bytes(
             std::chrono::steady_clock::now() - prefill_started).count();
 
     std::string output;
-    const int limit = max_tokens > 0 ? max_tokens : 128;
+    const int decode_limit = std::min(limit, headroom);
     int n_pos = n_prompt;
     int decode_tokens_n = 0;
     const auto decode_started = std::chrono::steady_clock::now();
-    for (int i = 0; i < limit; ++i) {
+    for (int i = 0; i < decode_limit; ++i) {
         if (cancelled_or_late(deadline)) break;
         // llama.cpp v1.2.0 llama_sampler_sample() already calls llama_sampler_accept().
         // Accepting again feeds the same piece into the GBNF stack twice. The first
@@ -444,6 +446,13 @@ static jbyteArray native_generate_bytes(
         if (output.find("<|im_end|>") != std::string::npos) {
             break;
         }
+        // JSON array is complete once a top-level closing bracket appears after '['.
+        const auto start = output.find('[');
+        const auto end = output.rfind(']');
+        const bool json_complete = start != std::string::npos && end != std::string::npos && end > start;
+        if (json_complete) {
+            break;
+        }
         if (n_pos >= n_ctx) {
             set_error("生成超过上下文长度");
             break;
@@ -454,12 +463,6 @@ static jbyteArray native_generate_bytes(
         if (i == 0) note_stage("first_token_decoded");
         decode_tokens_n += 1;
         n_pos += 1;
-        // JSON array is complete once a top-level closing bracket appears after '['.
-        const auto start = output.find('[');
-        const auto end = output.rfind(']');
-        if (start != std::string::npos && end != std::string::npos && end > start) {
-            break;
-        }
     }
     const auto decode_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - decode_started).count();
@@ -472,7 +475,8 @@ static jbyteArray native_generate_bytes(
                        " decodeMs=" + std::to_string(decode_ms) +
                        " totalInferMs=" + std::to_string(prefill_ms + decode_ms) +
                        " n_ctx=" + std::to_string(n_ctx) +
-                       " maxTokens=" + std::to_string(limit);
+                       " maxTokens=" + std::to_string(limit) +
+                       " headroom=" + std::to_string(headroom);
     }
     note_stage("decode_done");
     LOGI("%s", g_last_stats.c_str());
