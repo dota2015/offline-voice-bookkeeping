@@ -141,12 +141,12 @@ jobs:
           body: |
             ## 霞姐记账 ${{ steps.meta.outputs.label }}
 
-            这是可直接安装的 **Debug 瘦身 APK**，已内置真实 llama.cpp 推理引擎，不含约 1.8GB 端侧模型权重。可从 v1.0.6 直接覆盖安装，已下载模型会保留。
+            这是可直接安装的 **Debug 瘦身 APK**，已内置真实 llama.cpp 推理引擎，不含约 1.8GB 端侧模型权重。可从 v1.0.8 直接覆盖安装，已下载模型会保留。
 
             ### 本版修复
-            - 修复首个 token 后 native 闪退：`llama_sampler_sample` 已经 accept，JNI 又 accept 了一次，GBNF 栈被掏空后抛出未捕获异常。
-            - 模型输出改为 byte array，由 Kotlin 按 UTF-8 解码。
-            - 诊断日志顶部显示上次进程退出原因和信号。
+            - 修复新增“使用对象”和全量二级分类后提示词超出 `n_ctx=1024` 导致「生成超过上下文长度」解析失败的问题：运行时上下文提升至 `n_ctx=4096` 并补充原生生成余量检查（已下载模型无需重下）。
+            - 完整保留全部二级分类（含自定义分类）与使用对象的语义归类能力，并收紧目录序列化格式。
+            - 修复 `GbnfGrammar.dynamic()` 转义匹配失效问题，自定义与新增一级分类（如学习教育、宠物等）可正常进入语法约束。
 
             ### 安装后怎么用
             1. 下载下方 `offline-voice-bookkeeping-${{ steps.meta.outputs.label }}-debug.apk` 并安装。
