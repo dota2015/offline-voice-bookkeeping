@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -67,6 +68,10 @@ class QuickVoiceActivity : ComponentActivity() {
                 if (!init.done || init.running) {
                     BundledInitOverlay(init)
                     return@YimiTheme
+                }
+                BackHandler(enabled = voice.phase == VoicePhase.CONFIRM) {
+                    voiceViewModel.dismissConfirm()
+                    finish()
                 }
                 LaunchedEffect(voice.phase) {
                     if (voice.phase == VoicePhase.IDLE && voice.drafts.isEmpty() && voice.rawText.isNotBlank()) {
@@ -136,11 +141,19 @@ class QuickVoiceActivity : ComponentActivity() {
                                 },
                             )
                         }
-                        TextButton(onClick = { finish() }) { Text("关闭") }
+                        TextButton(onClick = {
+                            voiceViewModel.dismissConfirm()
+                            finish()
+                        }) { Text("关闭") }
                     }
                 }
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        voiceViewModel.onHostStopped(isChangingConfigurations)
     }
 }
 

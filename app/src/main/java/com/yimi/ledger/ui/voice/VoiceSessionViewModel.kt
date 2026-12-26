@@ -36,6 +36,9 @@ data class VoiceUiState(
 
 class VoiceSessionViewModel(
     private val container: AppContainer,
+    private val parseUtterance: suspend (String) -> ParseOutcome = { container.pipeline.parse(it) },
+    private val llmReady: () -> Boolean = { container.modelManager.llmReady() },
+    private val asrReady: () -> Boolean = { container.modelManager.asrReady() },
 ) : ViewModel() {
     private val audio: AudioCapture = container.newAudioCapture()
     private val _state = MutableStateFlow(VoiceUiState())
@@ -43,6 +46,9 @@ class VoiceSessionViewModel(
 
     private var ampJob: Job? = null
     private var preloadJob: Job? = null
+    private var parseJob: Job? = null
+    private var sessionGeneration = 0
+    private var pickingAttachment = false
 
     init {
         viewModelScope.launch {
@@ -66,7 +72,7 @@ class VoiceSessionViewModel(
     }
 
     fun onPressStart(context: Context) {
-        if (!container.modelManager.asrReady() || !container.modelManager.llmReady()) {
+        if (!asrReady() || !llmReady()) {
             _state.value = _state.value.copy(
                 phase = VoicePhase.ERROR,
                 error = "请先下载端侧模型",
@@ -82,6 +88,7 @@ class VoiceSessionViewModel(
             _state.value = _state.value.copy(phase = VoicePhase.ERROR, error = "需要麦克风权限", statusText = "需要麦克风权限")
             return
         }
+        discardUnconfirmed(unloadModel = false)
         viewModelScope.launch {
             _state.value = _state.value.copy(
                 phase = VoicePhase.WARMING,
@@ -134,14 +141,18 @@ class VoiceSessionViewModel(
     }
 
     fun parseText(text: String) {
-        viewModelScope.launch {
-            if (!container.modelManager.llmReady()) {
+        parseJob?.cancel()
+        val generation = ++sessionGeneration
+        parseJob = viewModelScope.launch {
+            if (!llmReady()) {
+                if (generation != sessionGeneration) return@launch
                 _state.value = _state.value.copy(
                     phase = VoicePhase.ERROR,
                     statusText = "模型未就绪",
                     error = "请先下载 MiniCPM5-2B",
                     needsModelDownload = true,
                     rawText = text,
+                    drafts = emptyList(),
                 )
                 return@launch
             }
@@ -149,10 +160,13 @@ class VoiceSessionViewModel(
                 phase = VoicePhase.PARSING,
                 statusText = "解析中",
                 rawText = text,
+                drafts = emptyList(),
+                error = null,
                 needsModelDownload = false,
             )
             val parseStarted = System.currentTimeMillis()
-            val outcome: ParseOutcome = container.pipeline.parse(text)
+            val outcome: ParseOutcome = parseUtterance(text)
+            if (generation != sessionGeneration) return@launch
             if (outcome.items.isEmpty()) {
                 com.yimi.ledger.diag.DiagnosticLog.recordParse(
                     "语音/文字解析失败",
@@ -166,6 +180,7 @@ class VoiceSessionViewModel(
                     statusText = "模型未就绪",
                     error = com.yimi.ledger.nlp.ParseFailure.message(outcome.fallbackReason, outcome.detail),
                     needsModelDownload = true,
+                    drafts = emptyList(),
                 )
                 return@launch
             }
@@ -200,10 +215,12 @@ class VoiceSessionViewModel(
     }
 
     fun updateDrafts(items: List<ParsedTransaction>) {
+        if (_state.value.phase != VoicePhase.CONFIRM) return
         _state.value = _state.value.copy(drafts = items)
     }
 
     fun openManualForm() {
+        discardUnconfirmed(unloadModel = false)
         _state.value = _state.value.copy(
             phase = VoicePhase.CONFIRM,
             statusText = "手动记账",
@@ -225,32 +242,83 @@ class VoiceSessionViewModel(
     }
 
     fun clearModelPrompt() {
-        _state.value = _state.value.copy(needsModelDownload = false, error = null, phase = VoicePhase.IDLE, statusText = "按住说话")
+        _state.value = _state.value.copy(
+            needsModelDownload = false,
+            error = null,
+            phase = VoicePhase.IDLE,
+            statusText = "按住说话",
+            drafts = emptyList(),
+            rawText = "",
+        )
     }
 
     fun dismissConfirm() {
-        _state.value = _state.value.copy(phase = VoicePhase.IDLE, statusText = "按住说话", drafts = emptyList(), needsModelDownload = false, error = null)
-        container.pipeline.scheduleUnload()
+        discardUnconfirmed()
     }
 
-    suspend fun saveDrafts() {
+    fun discardUnconfirmed(unloadModel: Boolean = true) {
+        parseJob?.cancel()
+        parseJob = null
+        sessionGeneration += 1
+        pickingAttachment = false
+        val asrHint = _state.value.asrHint
+        _state.value = VoiceUiState(
+            phase = VoicePhase.IDLE,
+            statusText = "按住说话",
+            asrHint = asrHint,
+        )
+        if (unloadModel) {
+            container.pipeline.scheduleUnload()
+        }
+    }
+
+    fun beginAttachmentPick() {
+        pickingAttachment = true
+    }
+
+    fun endAttachmentPick() {
+        pickingAttachment = false
+    }
+
+    fun onHostStopped(changingConfigurations: Boolean) {
+        if (changingConfigurations || pickingAttachment) return
+        if (_state.value.phase == VoicePhase.CONFIRM || _state.value.drafts.isNotEmpty()) {
+            discardUnconfirmed()
+        }
+    }
+
+    fun onHostLeftPage() {
+        if (_state.value.phase == VoicePhase.CONFIRM || _state.value.drafts.isNotEmpty()) {
+            discardUnconfirmed()
+        }
+    }
+
+    suspend fun saveDrafts(): Boolean {
         val drafts = _state.value.drafts.filter { it.amount > 0 }
-        if (drafts.isEmpty()) return
+        if (drafts.isEmpty()) return false
+        val rawText = _state.value.rawText
         val ledgerId = container.settings.settings.first().currentLedgerId
-        container.repository.insertParsed(drafts, _state.value.rawText, ledgerId)
-        dismissConfirm()
+        container.repository.insertParsed(drafts, rawText, ledgerId)
+        discardUnconfirmed()
+        return true
     }
 
     fun openConfirm(items: List<ParsedTransaction>, raw: String) {
+        parseJob?.cancel()
+        parseJob = null
+        sessionGeneration += 1
         _state.value = _state.value.copy(
             phase = VoicePhase.CONFIRM,
             drafts = items,
             rawText = raw,
             statusText = "请确认",
+            error = null,
+            needsModelDownload = false,
         )
     }
 
     override fun onCleared() {
+        discardUnconfirmed(unloadModel = false)
         audio.stop()
         super.onCleared()
     }
@@ -260,6 +328,18 @@ class VoiceSessionViewModel(
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 return VoiceSessionViewModel(container) as T
+            }
+        }
+
+        internal fun factoryForTests(
+            container: AppContainer,
+            parseUtterance: suspend (String) -> ParseOutcome,
+            llmReady: () -> Boolean = { true },
+            asrReady: () -> Boolean = { true },
+        ) = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return VoiceSessionViewModel(container, parseUtterance, llmReady, asrReady) as T
             }
         }
     }

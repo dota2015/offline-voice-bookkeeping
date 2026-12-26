@@ -38,7 +38,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,7 +77,6 @@ import com.yimi.ledger.ui.theme.moneyYuan
 import com.yimi.ledger.ui.voice.VoicePhase
 import com.yimi.ledger.ui.voice.VoiceSessionViewModel
 import com.yimi.ledger.ui.voice.Waveform
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -100,28 +98,12 @@ fun HomeScreen(
     val app = context.applicationContext as LedgerApp
     val categoryRows by app.container.books.observeCategories().collectAsState(initial = emptyList())
     val usageObjects by app.container.books.observeUsageObjects().collectAsState(initial = emptyList())
-    val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
     var typed by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
     var keyboardOpen by remember { mutableStateOf(false) }
     var missingModelPrompt by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var pendingAttachIndex by remember { mutableStateOf<Int?>(null) }
-    val pickReceipt = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.GetContent(),
-    ) { uri ->
-        val index = pendingAttachIndex
-        if (uri != null && index != null) {
-            val path = com.yimi.ledger.backup.ReceiptStore.copyFromUri(context, uri)
-            val drafts = voice.drafts.toMutableList()
-            if (index in drafts.indices) {
-                drafts[index] = drafts[index].copy(attachmentPath = path)
-                voiceViewModel.updateDrafts(drafts)
-            }
-        }
-        pendingAttachIndex = null
-    }
 
     Box(Modifier.fillMaxSize().background(Bg)) {
         // C 方案顶部的暖色弧面，让首页和明细列表从第一屏就有生活化层次。
@@ -400,41 +382,6 @@ fun HomeScreen(
             },
             containerColor = SurfaceWhite,
         )
-    }
-
-    if (voice.phase == VoicePhase.CONFIRM) {
-        ModalBottomSheet(
-            onDismissRequest = { voiceViewModel.dismissConfirm() },
-            sheetState = sheetState,
-            containerColor = SurfaceWhite,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            tonalElevation = 0.dp,
-            dragHandle = {
-                Box(
-                    Modifier
-                        .padding(top = 10.dp, bottom = 4.dp)
-                        .size(width = 36.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Hairline),
-                )
-            },
-        ) {
-            ConfirmSheet(
-                rawText = voice.rawText,
-                drafts = voice.drafts,
-                onChange = voiceViewModel::updateDrafts,
-                onSave = { scope.launch { voiceViewModel.saveDrafts() } },
-                onDismiss = { voiceViewModel.dismissConfirm() },
-                accounts = accounts,
-                categoryRows = categoryRows,
-                usageObjects = usageObjects.map { it.name },
-                onPickAttachment = { index ->
-                    pendingAttachIndex = index
-                    pickReceipt.launch("image/*")
-                },
-                parseError = voice.error,
-            )
-        }
     }
 
     editing?.let { entity ->

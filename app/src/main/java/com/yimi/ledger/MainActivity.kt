@@ -9,27 +9,38 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -49,10 +60,12 @@ import com.yimi.ledger.ui.stats.StatsScreen
 import com.yimi.ledger.ui.stats.StatsViewModel
 import com.yimi.ledger.ui.theme.Bg
 import com.yimi.ledger.ui.theme.ExpenseRed
-import com.yimi.ledger.ui.theme.Ink
 import com.yimi.ledger.ui.theme.InkSecondary
 import com.yimi.ledger.ui.theme.SurfaceWhite
+import com.yimi.ledger.ui.confirm.ConfirmSheet
+import com.yimi.ledger.ui.theme.Hairline
 import com.yimi.ledger.ui.theme.YimiTheme
+import com.yimi.ledger.ui.voice.VoicePhase
 import com.yimi.ledger.ui.voice.VoiceSessionViewModel
 import kotlinx.serialization.json.Json
 
@@ -67,6 +80,7 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { }
 
+    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestNeededPermissions()
@@ -75,14 +89,44 @@ class MainActivity : ComponentActivity() {
             YimiTheme {
                 var tab by remember { mutableStateOf(Tab.HOME) }
                 var overlay by remember { mutableStateOf<Overlay?>(null) }
-                BackHandler(enabled = overlay != null) {
-                    overlay = if (overlay == Overlay.DIAGNOSTICS) Overlay.MODELS else null
+                val voice by voiceViewModel.state.collectAsState()
+                BackHandler(enabled = overlay != null || voice.phase == VoicePhase.CONFIRM) {
+                    when {
+                        overlay == Overlay.DIAGNOSTICS -> overlay = Overlay.MODELS
+                        overlay != null -> overlay = null
+                        else -> voiceViewModel.dismissConfirm()
+                    }
                 }
                 val init by container.modelManager.initState.collectAsState()
                 val modelStates by container.modelManager.states.collectAsState()
                 val accounts by container.books.observeAccounts().collectAsState(initial = emptyList())
+                val categoryRows by container.books.observeCategories().collectAsState(initial = emptyList())
+                val usageObjects by container.books.observeUsageObjects().collectAsState(initial = emptyList())
+                val context = LocalContext.current
+                val scope = rememberCoroutineScope()
+                val confirmSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                var pendingAttachIndex by remember { mutableStateOf<Int?>(null) }
+                val pickReceipt = androidx.activity.compose.rememberLauncherForActivityResult(
+                    ActivityResultContracts.GetContent(),
+                ) { uri ->
+                    val index = pendingAttachIndex
+                    if (uri != null && index != null) {
+                        val path = com.yimi.ledger.backup.ReceiptStore.copyFromUri(context, uri)
+                        val drafts = voice.drafts.toMutableList()
+                        if (index in drafts.indices) {
+                            drafts[index] = drafts[index].copy(attachmentPath = path)
+                            voiceViewModel.updateDrafts(drafts)
+                        }
+                    }
+                    pendingAttachIndex = null
+                    voiceViewModel.endAttachmentPick()
+                }
                 val asrReady = modelStates.find { it.spec.id == com.yimi.ledger.models.ModelCatalog.ASR.id }?.installed == true
                 val llmReady = modelStates.any { it.spec.relativeDir == "models/llm" && it.installed }
+                fun openOverlay(next: Overlay) {
+                    voiceViewModel.onHostLeftPage()
+                    overlay = next
+                }
                 LaunchedEffect(init.done, asrReady) { voiceViewModel.refreshAsrHint() }
                 if (!init.done || init.running) {
                     BundledInitOverlay(init)
@@ -105,28 +149,40 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 NavigationBarItem(
                                     selected = tab == Tab.HOME,
-                                    onClick = { tab = Tab.HOME },
+                                    onClick = {
+                                        if (tab != Tab.HOME) voiceViewModel.onHostLeftPage()
+                                        tab = Tab.HOME
+                                    },
                                     icon = { Icon(Icons.Outlined.Home, contentDescription = "首页") },
                                     label = { Text("明细") },
                                     colors = navColors,
                                 )
                                 NavigationBarItem(
                                     selected = tab == Tab.STATS,
-                                    onClick = { tab = Tab.STATS },
+                                    onClick = {
+                                        if (tab != Tab.STATS) voiceViewModel.onHostLeftPage()
+                                        tab = Tab.STATS
+                                    },
                                     icon = { Icon(Icons.Outlined.BarChart, contentDescription = "统计") },
                                     label = { Text("统计") },
                                     colors = navColors,
                                 )
                                 NavigationBarItem(
                                     selected = tab == Tab.ASSETS,
-                                    onClick = { tab = Tab.ASSETS },
+                                    onClick = {
+                                        if (tab != Tab.ASSETS) voiceViewModel.onHostLeftPage()
+                                        tab = Tab.ASSETS
+                                    },
                                     icon = { Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = "资产") },
                                     label = { Text("资产") },
                                     colors = navColors,
                                 )
                                 NavigationBarItem(
                                     selected = tab == Tab.SETTINGS,
-                                    onClick = { tab = Tab.SETTINGS },
+                                    onClick = {
+                                        if (tab != Tab.SETTINGS) voiceViewModel.onHostLeftPage()
+                                        tab = Tab.SETTINGS
+                                    },
                                     icon = { Icon(Icons.Outlined.Settings, contentDescription = "设置") },
                                     label = { Text("设置") },
                                     colors = navColors,
@@ -139,7 +195,9 @@ class MainActivity : ComponentActivity() {
                         when (overlay) {
                             Overlay.MODELS -> ModelsScreen(
                                 manager = container.modelManager,
-                                onBack = { overlay = null },
+                                onBack = {
+                                    overlay = null
+                                },
                                 onOpenDiagnostics = { overlay = Overlay.DIAGNOSTICS },
                             )
                             Overlay.DIAGNOSTICS -> com.yimi.ledger.ui.diag.DiagnosticsScreen(
@@ -157,27 +215,67 @@ class MainActivity : ComponentActivity() {
                                     onRequestMic = { requestNeededPermissions() },
                                     asrReady = asrReady,
                                     llmReady = llmReady,
-                                    onOpenModels = { overlay = Overlay.MODELS },
-                                    onOpenBudget = { overlay = Overlay.BUDGET },
+                                    onOpenModels = { openOverlay(Overlay.MODELS) },
+                                    onOpenBudget = { openOverlay(Overlay.BUDGET) },
                                     accounts = accounts,
                                 )
                                 Tab.STATS -> StatsScreen(statsViewModel)
                                 Tab.ASSETS -> AssetsScreen()
                                 Tab.SETTINGS -> SettingsScreen(
-                                    onOpenModels = { overlay = Overlay.MODELS },
-                                    onOpenBudget = { overlay = Overlay.BUDGET },
-                                    onOpenCategories = { overlay = Overlay.CATEGORY },
-                                    onOpenRecurring = { overlay = Overlay.RECURRING },
-                                    onOpenCurrency = { overlay = Overlay.CURRENCY },
-                                    onOpenUsageObjects = { overlay = Overlay.USAGE_OBJECTS },
-                                    onOpenDiagnostics = { overlay = Overlay.DIAGNOSTICS },
+                                    onOpenModels = { openOverlay(Overlay.MODELS) },
+                                    onOpenBudget = { openOverlay(Overlay.BUDGET) },
+                                    onOpenCategories = { openOverlay(Overlay.CATEGORY) },
+                                    onOpenRecurring = { openOverlay(Overlay.RECURRING) },
+                                    onOpenCurrency = { openOverlay(Overlay.CURRENCY) },
+                                    onOpenUsageObjects = { openOverlay(Overlay.USAGE_OBJECTS) },
+                                    onOpenDiagnostics = { openOverlay(Overlay.DIAGNOSTICS) },
                                 )
                             }
                         }
                     }
                 }
+                if (voice.phase == VoicePhase.CONFIRM) {
+                    ModalBottomSheet(
+                        onDismissRequest = { voiceViewModel.dismissConfirm() },
+                        sheetState = confirmSheetState,
+                        containerColor = SurfaceWhite,
+                        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                        tonalElevation = 0.dp,
+                        dragHandle = {
+                            Box(
+                                Modifier
+                                    .padding(top = 10.dp, bottom = 4.dp)
+                                    .size(width = 36.dp, height = 4.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Hairline),
+                            )
+                        },
+                    ) {
+                        ConfirmSheet(
+                            rawText = voice.rawText,
+                            drafts = voice.drafts,
+                            onChange = voiceViewModel::updateDrafts,
+                            onSave = { scope.launch { voiceViewModel.saveDrafts() } },
+                            onDismiss = { voiceViewModel.dismissConfirm() },
+                            accounts = accounts,
+                            categoryRows = categoryRows,
+                            usageObjects = usageObjects.map { it.name },
+                            onPickAttachment = { index ->
+                                pendingAttachIndex = index
+                                voiceViewModel.beginAttachmentPick()
+                                pickReceipt.launch("image/*")
+                            },
+                            parseError = voice.error,
+                        )
+                    }
+                }
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        voiceViewModel.onHostStopped(isChangingConfigurations)
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
