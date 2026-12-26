@@ -19,13 +19,19 @@ ws ::= [ \t\n]*
 
     fun dynamic(categories: List<String>): String {
         val options = categories.distinct().filter { it.isNotBlank() }
-            .joinToString(" | ") { quote(it) }
-            .ifBlank { "\"其他\"" }
-        return BOOKKEEPING.replace(
-            "category ::= \"餐饮\" | \"交通\" | \"购物\" | \"娱乐\" | \"居住\" | \"医疗\" | \"通讯\" | \"其他\" | \"工资\" | \"兼职\" | \"红包\" | \"理财\" | \"转账\"",
-            "category ::= $options",
-        )
+            .joinToString(" | ") { quoteJsonString(it) }
+            .ifBlank { quoteJsonString("其他") }
+        return BOOKKEEPING.lineSequence().joinToString("\n") { line ->
+            if (line.trimStart().startsWith("category ::=")) "category ::= $options" else line
+        }
     }
 
-    private fun quote(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+    /**
+     * GBNF category alternatives must match a JSON string, including the
+     * surrounding quotes. assets/bookkeeping.gbnf writes those as \"餐饮\".
+     */
+    internal fun quoteJsonString(value: String): String {
+        val escaped = value.replace("\\", "\\\\").replace("\"", "\\\"")
+        return "\"\\\"$escaped\\\"\""
+    }
 }

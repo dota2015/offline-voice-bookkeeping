@@ -19,22 +19,34 @@ class TransactionJsonParser(
         isLenient = true
     }
 
-    fun parse(raw: String, today: LocalDate = LocalDate.now(), sourceText: String? = null): List<ParsedTransaction> {
+    fun parse(
+        raw: String,
+        today: LocalDate = LocalDate.now(),
+        sourceText: String? = null,
+        allowedCategories: List<String> = emptyList(),
+        allowedDetails: Map<String, List<String>> = emptyMap(),
+    ): List<ParsedTransaction> {
         val cleaned = stripThinkBlocks(raw)
-        val payload = extractJson(cleaned) ?: return recover(cleaned, today)
+        val payload = extractJson(cleaned) ?: return recover(cleaned, today, sourceText, allowedCategories, allowedDetails)
         val parsed = runCatching { json.parseToJsonElement(payload) }.getOrNull()
-            ?: return recover(cleaned, today)
+            ?: return recover(cleaned, today, sourceText, allowedCategories, allowedDetails)
 
         val objects = when (parsed) {
             is JsonArray -> parsed.mapNotNull { it as? JsonObject }
             is JsonObject -> listOf(parsed)
             else -> emptyList()
         }
-        val items = objects.mapNotNull { toTransaction(it, today, sourceText) }
-        return items.ifEmpty { recover(cleaned, today, sourceText) }
+        val items = objects.mapNotNull { toTransaction(it, today, sourceText, allowedCategories, allowedDetails) }
+        return items.ifEmpty { recover(cleaned, today, sourceText, allowedCategories, allowedDetails) }
     }
 
-    private fun toTransaction(obj: JsonObject, today: LocalDate, sourceText: String? = null): ParsedTransaction? {
+    private fun toTransaction(
+        obj: JsonObject,
+        today: LocalDate,
+        sourceText: String? = null,
+        allowedCategories: List<String> = emptyList(),
+        allowedDetails: Map<String, List<String>> = emptyMap(),
+    ): ParsedTransaction? {
         val amount = readAmount(obj) ?: return null
         if (amount <= 0.0) return null
         val typeRaw = readString(obj, "type").orEmpty().lowercase()
@@ -43,15 +55,27 @@ class TransactionJsonParser(
             typeRaw.contains("income") || typeRaw.contains("收入") -> Categories.TYPE_INCOME
             else -> Categories.TYPE_EXPENSE
         }
-        val category = Categories.normalize(type, readString(obj, "category").orEmpty().ifBlank { "其他" })
+        val rawCategory = readString(obj, "category").orEmpty().ifBlank { "其他" }
+        val category = when {
+            type == Categories.TYPE_TRANSFER -> "转账"
+            rawCategory in allowedCategories -> rawCategory
+            else -> Categories.normalize(type, rawCategory)
+        }
         val date = normalizeDate(readString(obj, "date"), today)
         val note = readString(obj, "note").orEmpty()
         val rawObject = readString(obj, "subcategory").orEmpty().trim()
         val subcategory = rawObject.takeIf { it.isNotBlank() && (sourceText == null || sourceText.contains(it)) }
         val rawDetailCategory = readString(obj, "detailCategory").orEmpty().trim()
-        val detailCategory = rawDetailCategory.takeIf { it.isNotBlank() && (sourceText == null || sourceText.contains(it)) } ?: run {
-            Categories.guessSubcategory(category, sourceText ?: "$note ${readString(obj, "rawText").orEmpty()}")
+        val catalogDetails = allowedDetails[category].orEmpty().ifEmpty {
+            Categories.subcategoriesFor(category)
         }
+        val detailCategory = rawDetailCategory.takeIf { candidate ->
+            candidate.isNotBlank() && (
+                sourceText == null ||
+                    sourceText.contains(candidate) ||
+                    candidate in catalogDetails
+                )
+        } ?: guessDetailCategory(category, sourceText ?: "$note ${readString(obj, "rawText").orEmpty()}", catalogDetails)
         val safeNote = note.takeIf { sourceText == null || sharesText(it, sourceText) } ?: sourceText.orEmpty()
         return ParsedTransaction(amount, type, category, date, safeNote, subcategory = subcategory, detailCategory = detailCategory).sanitized()
     }
@@ -108,15 +132,32 @@ class TransactionJsonParser(
     /**
      * Recover complete objects from truncated / malformed model output.
      */
-    fun recover(raw: String, today: LocalDate = LocalDate.now(), sourceText: String? = null): List<ParsedTransaction> {
+    fun recover(
+        raw: String,
+        today: LocalDate = LocalDate.now(),
+        sourceText: String? = null,
+        allowedCategories: List<String> = emptyList(),
+        allowedDetails: Map<String, List<String>> = emptyMap(),
+    ): List<ParsedTransaction> {
         val matches = OBJECT_REGEX.findAll(raw).toList()
         if (matches.isEmpty()) return emptyList()
         return matches.mapNotNull { match ->
             runCatching {
                 val obj = json.parseToJsonElement(match.value) as? JsonObject ?: return@mapNotNull null
-                toTransaction(obj, today, sourceText)
+                toTransaction(obj, today, sourceText, allowedCategories, allowedDetails)
             }.getOrNull()
         }
+    }
+
+    private fun guessDetailCategory(
+        category: String,
+        text: String,
+        catalogDetails: List<String>,
+    ): String? {
+        catalogDetails.firstOrNull { candidate ->
+            text.contains(candidate) || (candidate.length >= 2 && text.contains(candidate.take(2)))
+        }?.let { return it }
+        return Categories.guessSubcategory(category, text)
     }
 
     companion object {

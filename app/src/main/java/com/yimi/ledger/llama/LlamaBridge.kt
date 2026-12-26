@@ -47,7 +47,7 @@ class LlamaBridge : LlamaEngine {
             if (handle != 0L) return@withLock
             val threads = 4
             val started = System.currentTimeMillis()
-            val ptr = nativeLoadModel(modelPath, 1024, threads)
+            val ptr = nativeLoadModel(modelPath, LlamaRuntime.N_CTX, threads)
             lastLoadMs = System.currentTimeMillis() - started
             if (ptr == 0L) {
                 lastError = nativeLastError().ifBlank { "无法加载 GGUF 模型: $modelPath" }
