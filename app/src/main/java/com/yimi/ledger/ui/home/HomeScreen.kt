@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,25 +35,27 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -591,30 +594,7 @@ private fun DayGroupCard(
                 .border(1.dp, Hairline, RoundedCornerShape(16.dp)),
         ) {
             group.items.forEachIndexed { index, item ->
-                val dismissState = rememberSwipeToDismissBoxState(
-                    confirmValueChange = { value ->
-                        if (value == SwipeToDismissBoxValue.EndToStart) {
-                            onDelete(item)
-                            true
-                        } else false
-                    },
-                )
-                SwipeToDismissBox(
-                    state = dismissState,
-                    enableDismissFromStartToEnd = false,
-                    backgroundContent = {
-                        Row(
-                            Modifier.fillMaxWidth().background(ExpenseRed).padding(horizontal = 20.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除", tint = Color.White)
-                            Text("删除", color = Color.White, modifier = Modifier.padding(start = 6.dp))
-                        }
-                    },
-                ) {
-                    TransactionRow(item = item, onClick = { onOpen(item) })
-                }
+                SwipeRevealRow(item = item, onOpen = onOpen, onDelete = onDelete)
                 if (index != group.items.lastIndex) {
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 62.dp),
@@ -622,6 +602,51 @@ private fun DayGroupCard(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SwipeRevealRow(
+    item: TransactionEntity,
+    onOpen: (TransactionEntity) -> Unit,
+    onDelete: (TransactionEntity) -> Unit,
+) {
+    val density = LocalDensity.current
+    val revealWidth = with(density) { 92.dp.toPx() }
+    var offsetX by remember(item.id) { mutableFloatStateOf(0f) }
+    Box(
+        Modifier.fillMaxWidth().clipToBounds().background(ExpenseRed),
+    ) {
+        Row(
+            Modifier
+                .align(Alignment.CenterEnd)
+                .width(92.dp)
+                .clickable { onDelete(item) }
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除", tint = Color.White)
+            Text("删除", color = Color.White, modifier = Modifier.padding(start = 5.dp))
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(SurfaceWhite)
+                .offset { IntOffset(offsetX.toInt(), 0) }
+                .pointerInput(item.id) {
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, dragAmount ->
+                            offsetX = (offsetX + dragAmount).coerceIn(-revealWidth, 0f)
+                        },
+                        onDragEnd = {
+                            offsetX = if (offsetX < -revealWidth / 2f) -revealWidth else 0f
+                        },
+                    )
+                },
+        ) {
+            TransactionRow(item = item, onClick = { onOpen(item) })
         }
     }
 }
