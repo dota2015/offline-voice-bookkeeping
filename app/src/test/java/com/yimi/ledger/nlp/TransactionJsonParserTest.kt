@@ -143,6 +143,18 @@ class TransactionJsonParserTest {
     }
 
     @Test
+    fun rejectsNonPersonModelObjectAndUsesPersonFromSource() {
+        val items = parser.parse(
+            raw = """[{"amount":35,"type":"expense","category":"购物","date":"2026-12-26","note":"女儿","subcategory":"玩具","detailCategory":"玩具模型"}]""",
+            today = today,
+            sourceText = "女儿昨天买玩具35。",
+            usageObjects = listOf("自己", "儿子", "女儿"),
+        )
+        assertEquals("女儿", items[0].subcategory)
+        assertEquals("买玩具", items[0].note)
+    }
+
+    @Test
     fun extractsCommonPersonObjectWhenNotMaintained() {
         val items = parser.parse(
             raw = """[{"amount":50,"type":"expense","category":"购物","date":"2026-12-26","note":"给小孩买书","subcategory":"","detailCategory":"图书文具"}]""",

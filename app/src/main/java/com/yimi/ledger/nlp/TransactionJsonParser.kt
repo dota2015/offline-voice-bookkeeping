@@ -86,7 +86,7 @@ class TransactionJsonParser(
                 )
         } ?: guessDetailCategory(category, sourceText ?: "$note ${readString(obj, "rawText").orEmpty()}", catalogDetails)
         val sourceNote = note.takeIf { sourceText == null || sharesText(it, sourceText) } ?: sourceText.orEmpty()
-        val safeNote = cleanObjectFromNote(sourceNote, objectResolution.value)
+        val safeNote = cleanObjectFromNote(sourceNote, objectResolution.value, sourceText)
         return ParsedTransaction(amount, type, category, date, safeNote, subcategory = subcategory, detailCategory = detailCategory).sanitized()
     }
 
@@ -184,7 +184,7 @@ class TransactionJsonParser(
         return items.filter { item -> SourceAmountExtractor.matches(sourceText, item.amount) }
     }
 
-    private data class ObjectResolution(val value: String, val noteHint: String = "")
+    private data class ObjectResolution(val value: String)
 
     private fun resolveUsageObject(
         rawObject: String,
@@ -193,21 +193,29 @@ class TransactionJsonParser(
         note: String,
     ): ObjectResolution {
         val source = sourceText.orEmpty()
-        if (rawObject.isNotBlank() && (sourceText == null || source.contains(rawObject))) {
-            return ObjectResolution(rawObject)
-        }
         if (sourceText == null) return ObjectResolution(rawObject.ifBlank { "自己" })
         val candidates = (BookkeepingPrompt.selectUsageObjects(usageObjects) + COMMON_OBJECTS)
             .map { it.trim() }
-            .filter { it.isNotBlank() && it != "自己" && source.contains(it) }
+            .filter { it.isNotBlank() && it != "自己" }
             .distinct()
+        if (rawObject in candidates && source.contains(rawObject)) return ObjectResolution(rawObject)
+        val mentioned = candidates.filter { source.contains(it) }
             .sortedWith(compareByDescending<String> { it.length }.thenBy { source.indexOf(it) })
-        return ObjectResolution(candidates.firstOrNull() ?: "自己", note)
+        return ObjectResolution(mentioned.firstOrNull() ?: "自己")
     }
 
-    private fun cleanObjectFromNote(note: String, objectValue: String): String {
-        if (note.isBlank() || objectValue.isBlank() || objectValue == "自己") return note.trim()
-        return note.replace("给$objectValue", "").replace(objectValue, "")
+    private fun cleanObjectFromNote(note: String, objectValue: String, sourceText: String?): String {
+        var cleaned = note
+        if (objectValue.isNotBlank() && objectValue != "自己") {
+            cleaned = cleaned.replace("给$objectValue", "").replace(objectValue, "")
+        }
+        if (cleaned.isBlank() && !sourceText.isNullOrBlank()) cleaned = sourceText
+        if (cleaned == sourceText.orEmpty() && objectValue.isNotBlank() && objectValue != "自己") {
+            cleaned = cleaned.replace("给$objectValue", "").replace(objectValue, "")
+        }
+        return cleaned
+            .replace(Regex("今天|昨天|前天|明天"), "")
+            .replace(Regex("\\d+(?:\\.\\d+)?\\s*(?:块钱|元钱|块|元)?"), "")
             .replace(Regex("^[，,、：:。；;\\s]+|[，,、：:。；;\\s]+$"), "")
             .trim()
     }
