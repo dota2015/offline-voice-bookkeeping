@@ -4,11 +4,12 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -45,9 +46,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.yimi.ledger.data.model.ParsedTransaction
+import com.yimi.ledger.security.AppLockAuth
+import com.yimi.ledger.security.AppLockPolicy
 import com.yimi.ledger.ui.assets.AssetsScreen
 import com.yimi.ledger.ui.home.HomeScreen
 import com.yimi.ledger.ui.home.HomeViewModel
+import com.yimi.ledger.ui.lock.AppLockScreen
 import com.yimi.ledger.ui.manage.BudgetScreen
 import com.yimi.ledger.ui.manage.CategoryScreen
 import com.yimi.ledger.ui.manage.CurrencyScreen
@@ -69,24 +73,59 @@ import com.yimi.ledger.ui.voice.VoicePhase
 import com.yimi.ledger.ui.voice.VoiceSessionViewModel
 import kotlinx.serialization.json.Json
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val container get() = (application as LedgerApp).container
 
     private val homeViewModel: HomeViewModel by viewModels { HomeViewModel.factory(container) }
     private val statsViewModel: StatsViewModel by viewModels { StatsViewModel.factory(container) }
     private val voiceViewModel: VoiceSessionViewModel by viewModels { VoiceSessionViewModel.factory(container) }
 
+    private var unlocked by mutableStateOf(false)
+    private var lockError by mutableStateOf<String?>(null)
+    private var authInFlight = false
+    private var promptDismissedByUser = false
+    private var backgroundedAtElapsedMs: Long? = null
+    private var exemptFromRelock = false
+    private var permissionsRequested = false
+
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { }
 
+    private val legacyCredentialLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        authInFlight = false
+        if (result.resultCode == RESULT_OK) {
+            onUnlocked()
+        } else {
+            promptDismissedByUser = true
+            lockError = "验证未完成，请点击下方按钮重试"
+        }
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        requestNeededPermissions()
+        val restoredUnlocked = savedInstanceState?.getBoolean(STATE_UNLOCKED, false) ?: false
+        val lockRequired = container.settings.isAppLockEnabledSync() && AppLockAuth.isDeviceSecure(this)
+        unlocked = restoredUnlocked || !lockRequired
+        if (unlocked) {
+            requestNeededPermissionsOnce()
+        }
         handleConfirmIntent(intent)
         setContent {
             YimiTheme {
+                if (!unlocked) {
+                    AppLockScreen(
+                        errorMessage = lockError,
+                        onUnlockClick = {
+                            promptDismissedByUser = false
+                            triggerUnlock()
+                        },
+                    )
+                    return@YimiTheme
+                }
                 var tab by remember { mutableStateOf(Tab.HOME) }
                 var overlay by remember { mutableStateOf<Overlay?>(null) }
                 var diagnosticsFrom by remember { mutableStateOf<Overlay?>(null) }
@@ -265,6 +304,7 @@ class MainActivity : ComponentActivity() {
                             usageObjects = usageObjects.map { it.name },
                             onPickAttachment = { index ->
                                 pendingAttachIndex = index
+                                exemptFromRelock = true
                                 voiceViewModel.beginAttachmentPick()
                                 pickReceipt.launch("image/*")
                             },
@@ -276,14 +316,85 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (exemptFromRelock) {
+            exemptFromRelock = false
+            backgroundedAtElapsedMs = null
+            return
+        }
+        val enabled = container.settings.isAppLockEnabledSync()
+        val deviceSecure = AppLockAuth.isDeviceSecure(this)
+        val needsLock = AppLockPolicy.shouldRequireUnlock(
+            enabled = enabled,
+            deviceSecure = deviceSecure,
+            unlocked = unlocked,
+            lastBackgroundElapsedMs = backgroundedAtElapsedMs,
+            nowElapsedMs = SystemClock.elapsedRealtime(),
+        )
+        if (!needsLock) {
+            onUnlocked()
+            return
+        }
+        unlocked = false
+        backgroundedAtElapsedMs = null
+        if (!authInFlight && !promptDismissedByUser) {
+            triggerUnlock()
+        }
+    }
+
     override fun onStop() {
         super.onStop()
         voiceViewModel.onHostStopped(isChangingConfigurations)
+        if (!isChangingConfigurations && !authInFlight && !exemptFromRelock) {
+            if (unlocked) {
+                backgroundedAtElapsedMs = SystemClock.elapsedRealtime()
+            }
+            promptDismissedByUser = false
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_UNLOCKED, unlocked)
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         handleConfirmIntent(intent)
+    }
+
+    private fun triggerUnlock() {
+        if (authInFlight) return
+        authInFlight = true
+        lockError = null
+        AppLockAuth.authenticate(
+            activity = this,
+            onLaunchLegacyCredential = { intent ->
+                legacyCredentialLauncher.launch(intent)
+            },
+            onSuccess = {
+                authInFlight = false
+                onUnlocked()
+            },
+            onFailure = { userCancelled, message ->
+                authInFlight = false
+                promptDismissedByUser = true
+                lockError = if (userCancelled) {
+                    "验证已取消，请点击下方按钮重新解锁"
+                } else {
+                    message ?: "验证失败，请点击下方按钮重试"
+                }
+            },
+        )
+    }
+
+    private fun onUnlocked() {
+        unlocked = true
+        lockError = null
+        backgroundedAtElapsedMs = null
+        promptDismissedByUser = false
+        requestNeededPermissionsOnce()
     }
 
     private fun handleConfirmIntent(intent: android.content.Intent?) {
@@ -293,6 +404,12 @@ class MainActivity : ComponentActivity() {
         if (items.isNotEmpty()) {
             voiceViewModel.openConfirm(items, raw)
         }
+    }
+
+    private fun requestNeededPermissionsOnce() {
+        if (permissionsRequested) return
+        permissionsRequested = true
+        requestNeededPermissions()
     }
 
     private fun requestNeededPermissions() {
@@ -307,6 +424,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_CONFIRM_JSON = "confirm_json"
         const val EXTRA_RAW_TEXT = "raw_text"
+        private const val STATE_UNLOCKED = "state_unlocked"
     }
 }
 

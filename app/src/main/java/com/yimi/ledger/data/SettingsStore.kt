@@ -34,6 +34,7 @@ data class AppSettings(
     val selectedLlmModelId: String = "minicpm5-2b-q4km",
     val parserMode: String = "local",
     val cloudLlm: CloudLlmConfig = CloudLlmConfig(),
+    val appLockEnabled: Boolean = true,
 ) {
     val isCloudMode: Boolean get() = parserMode == SettingsStore.PARSER_CLOUD
     val isCloudReady: Boolean get() = isCloudMode && cloudLlm.isConfigured
@@ -57,8 +58,13 @@ class SettingsStore(private val context: Context) {
                 apiKey = prefs[KEY_CLOUD_KEY] ?: "",
                 model = prefs[KEY_CLOUD_MODEL] ?: "",
             ),
+            appLockEnabled = prefs[KEY_APP_LOCK] ?: true,
         )
     }
+
+    fun isAppLockEnabledSync(): Boolean =
+        context.getSharedPreferences(LOCK_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(LOCK_KEY, true)
 
     suspend fun updateWebDav(config: WebDavConfig) {
         context.dataStore.edit { prefs ->
@@ -71,6 +77,14 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setPaymentListener(enabled: Boolean) {
         context.dataStore.edit { it[KEY_PAY] = enabled }
+    }
+
+    suspend fun setAppLockEnabled(enabled: Boolean) {
+        context.getSharedPreferences(LOCK_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(LOCK_KEY, enabled)
+            .apply()
+        context.dataStore.edit { it[KEY_APP_LOCK] = enabled }
     }
 
     suspend fun setCurrentLedger(id: Long) {
@@ -106,10 +120,13 @@ class SettingsStore(private val context: Context) {
         private val KEY_CLOUD_URL = stringPreferencesKey("cloud_llm_url")
         private val KEY_CLOUD_KEY = stringPreferencesKey("cloud_llm_key")
         private val KEY_CLOUD_MODEL = stringPreferencesKey("cloud_llm_model")
+        private val KEY_APP_LOCK = booleanPreferencesKey("app_lock_enabled")
         const val DEFAULT_LLM = "minicpm5-2b-q4km"
         const val PARSER_LOCAL = "local"
         const val PARSER_CLOUD = "cloud"
         const val MODEL_PREFS = "selected_model"
         const val MODEL_KEY = "llm_id"
+        const val LOCK_PREFS = "app_lock"
+        const val LOCK_KEY = "app_lock_enabled"
     }
 }

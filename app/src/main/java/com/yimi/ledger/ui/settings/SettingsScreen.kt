@@ -350,6 +350,27 @@ fun SettingsScreen(
             )
         }
 
+        YimiSectionHeader("安全与隐私")
+        GroupCard {
+            val deviceSecure = remember(context) { com.yimi.ledger.security.AppLockAuth.isDeviceSecure(context) }
+            SettingsRow(
+                title = "启动解锁（跟随手机锁屏）",
+                subtitle = if (deviceSecure) {
+                    "开启后，冷启动或离开超过 1 分钟时使用手机指纹/人脸或锁屏密码验证"
+                } else {
+                    "当前手机未设置锁屏密码，将自动跳过验证"
+                },
+                trailing = {
+                    YimiSwitch(
+                        checked = settings.appLockEnabled,
+                        onCheckedChange = { enabled ->
+                            scope.launch { app.container.settings.setAppLockEnabled(enabled) }
+                        },
+                    )
+                },
+            )
+        }
+
         YimiSectionHeader("快捷记账")
         GroupCard {
             SettingsRow(
