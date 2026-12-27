@@ -212,9 +212,9 @@ fun HomeScreen(
             if (!asrReady || !llmReady) {
                 Text(
                     when {
-                        !asrReady && !llmReady -> "语音与大模型尚未下载。可先手动填表记账，点按前往下载。"
-                        !asrReady -> "语音模型尚未下载。手动填表记账仍可用。"
-                        else -> "MiniCPM5-2B 尚未下载。自然语言解析需先下载模型，手动填表记账仍可用。"
+                        !asrReady && !llmReady -> "语音与大模型尚未就绪。可先手动填表记账，点按前往下载或配置云端模型。"
+                        !asrReady -> "语音模型尚未下载。文字与手动填表记账仍可用。"
+                        else -> "解析模型尚未就绪。自然语言解析需先下载端侧模型或配置云端模型，手动填表记账仍可用。"
                     },
                     color = InkSecondary,
                     fontSize = 12.sp,
@@ -338,7 +338,7 @@ fun HomeScreen(
             title = { Text("需要下载端侧模型", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "语音和自然语言解析需要先下载 SenseVoice 与 MiniCPM5-2B。可从魔搭社区在线下载。手动填表记账现在就能用。",
+                    "语音和自然语言解析需要先下载语音与端侧大模型（或在设置中配置云端模型）。可从魔搭社区在线下载。手动填表记账现在就能用。",
                     color = InkSecondary,
                 )
             },
@@ -405,6 +405,9 @@ fun HomeScreen(
     }
 
     editing?.let { entity ->
+        val rates by app.container.books.observeRates().collectAsState(initial = emptyList())
+        val accountName = accounts.firstOrNull { it.id == entity.accountId }?.name
+        val targetAccountName = accounts.firstOrNull { it.id == entity.targetAccountId }?.name
         ModalBottomSheet(
             onDismissRequest = { editing = null },
             sheetState = sheetState,
@@ -416,25 +419,47 @@ fun HomeScreen(
                 rawText = entity.rawText.orEmpty(),
                 drafts = listOf(
                     ParsedTransaction(
-                        entity.amount,
-                        entity.type,
-                        entity.category,
-                        entity.date,
-                        entity.note,
+                        amount = entity.originalAmount ?: entity.amount,
+                        type = entity.type,
+                        category = entity.category,
+                        date = entity.date,
+                        note = entity.note,
+                        account = accountName,
+                        targetAccount = targetAccountName,
                         subcategory = entity.subcategory,
+                        currency = entity.currency,
+                        reimburseStatus = entity.reimburseStatus,
+                        attachmentPath = entity.attachmentPath,
+                        debtKind = entity.debtKind,
                         detailCategory = entity.detailCategory,
                     ),
                 ),
                 onChange = { list ->
                     val first = list.first()
+                    val resolvedAccountId = first.account?.let { name ->
+                        accounts.firstOrNull { it.name == name }?.id
+                    } ?: entity.accountId
+                    val resolvedTargetAccountId = first.targetAccount?.let { name ->
+                        accounts.firstOrNull { it.name == name }?.id
+                    }
+                    val rate = com.yimi.ledger.data.calc.CurrencyConverter.rateOf(first.currency, rates)
+                    val cny = com.yimi.ledger.data.calc.CurrencyConverter.toCny(first.amount, first.currency, rates)
                     editing = entity.copy(
-                        amount = first.amount,
+                        amount = cny,
+                        originalAmount = first.amount,
+                        fxRate = rate,
+                        currency = first.currency,
                         type = first.type,
                         category = first.category,
                         date = first.date,
                         note = first.note,
+                        accountId = resolvedAccountId,
+                        targetAccountId = if (first.type == com.yimi.ledger.data.model.Categories.TYPE_TRANSFER) resolvedTargetAccountId else null,
                         subcategory = first.subcategory,
                         detailCategory = first.detailCategory,
+                        reimburseStatus = first.reimburseStatus,
+                        attachmentPath = first.attachmentPath,
+                        debtKind = first.debtKind,
                     )
                 },
                 onSave = {
@@ -622,9 +647,12 @@ private fun SwipeRevealRow(
             Modifier
                 .align(Alignment.CenterEnd)
                 .width(92.dp)
-                .clickable { onDelete(item) }
-                .padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.End,
+                .clickable {
+                    offsetX = 0f
+                    onDelete(item)
+                }
+                .padding(horizontal = 12.dp, vertical = 18.dp),
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除", tint = Color.White)
@@ -633,20 +661,32 @@ private fun SwipeRevealRow(
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(SurfaceWhite)
                 .offset { IntOffset(offsetX.toInt(), 0) }
+                .background(SurfaceWhite)
                 .pointerInput(item.id) {
                     detectHorizontalDragGestures(
-                        onHorizontalDrag = { change, dragAmount ->
+                        onHorizontalDrag = { _, dragAmount ->
                             offsetX = (offsetX + dragAmount).coerceIn(-revealWidth, 0f)
                         },
                         onDragEnd = {
                             offsetX = if (offsetX < -revealWidth / 2f) -revealWidth else 0f
                         },
+                        onDragCancel = {
+                            offsetX = if (offsetX < -revealWidth / 2f) -revealWidth else 0f
+                        },
                     )
                 },
         ) {
-            TransactionRow(item = item, onClick = { onOpen(item) })
+            TransactionRow(
+                item = item,
+                onClick = {
+                    if (offsetX < -1f) {
+                        offsetX = 0f
+                    } else {
+                        onOpen(item)
+                    }
+                },
+            )
         }
     }
 }

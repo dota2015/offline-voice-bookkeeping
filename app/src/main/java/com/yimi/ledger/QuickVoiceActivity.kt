@@ -61,6 +61,7 @@ class QuickVoiceActivity : ComponentActivity() {
         setContent {
             YimiTheme {
                 val voice by voiceViewModel.state.collectAsState()
+                val accounts by container.books.observeAccounts().collectAsState(initial = emptyList())
                 val categories by container.books.observeCategories().collectAsState(initial = emptyList())
                 val usageObjects by container.books.observeUsageObjects().collectAsState(initial = emptyList())
                 val init by container.modelManager.initState.collectAsState()
@@ -72,11 +73,6 @@ class QuickVoiceActivity : ComponentActivity() {
                 BackHandler(enabled = voice.phase == VoicePhase.CONFIRM) {
                     voiceViewModel.dismissConfirm()
                     finish()
-                }
-                LaunchedEffect(voice.phase) {
-                    if (voice.phase == VoicePhase.IDLE && voice.drafts.isEmpty() && voice.rawText.isNotBlank()) {
-                        // saved
-                    }
                 }
                 Box(
                     Modifier.fillMaxSize().background(Color(0x66000000)),
@@ -126,6 +122,7 @@ class QuickVoiceActivity : ComponentActivity() {
                                 rawText = voice.rawText,
                                 drafts = voice.drafts,
                                 parseError = voice.error,
+                                accounts = accounts,
                                 categoryRows = categories,
                                 usageObjects = usageObjects.map { it.name },
                                 onChange = voiceViewModel::updateDrafts,

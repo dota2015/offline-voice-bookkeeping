@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -123,29 +125,30 @@ fun ConfirmSheet(
                         fontWeight = FontWeight.Medium,
                     )
                     Spacer(Modifier.width(8.dp))
+                } else {
+                    Text(
+                        "+ 再加一笔",
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable {
+                                onChange(
+                                    drafts + ParsedTransaction(
+                                        amount = 0.0,
+                                        type = Categories.TYPE_EXPENSE,
+                                        category = "其他",
+                                        date = drafts.lastOrNull()?.date ?: java.time.LocalDate.now().toString(),
+                                        note = "",
+                                        subcategory = "自己",
+                                        detailCategory = "待归类",
+                                    ),
+                                )
+                            }
+                            .padding(horizontal = 4.dp, vertical = 8.dp),
+                        color = Ink,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                    )
                 }
-                Text(
-                    "+ 再加一笔",
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable {
-                            onChange(
-                                drafts + ParsedTransaction(
-                                    amount = 0.0,
-                                    type = Categories.TYPE_EXPENSE,
-                                    category = "其他",
-                                    date = drafts.lastOrNull()?.date ?: java.time.LocalDate.now().toString(),
-                                    note = "",
-                                    subcategory = "自己",
-                                    detailCategory = "待归类",
-                                ),
-                            )
-                        }
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
-                    color = Ink,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                )
                 Spacer(Modifier.weight(1f))
                 Text(
                     "取消",
@@ -158,7 +161,7 @@ fun ConfirmSheet(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "保存 (${drafts.size}笔)",
+                    if (onDelete != null) "保存" else "保存 (${drafts.size}笔)",
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
                         .background(Ink)
@@ -182,6 +185,14 @@ private fun DraftEditor(
     onPickAttachment: (() -> Unit)?,
     onChange: (ParsedTransaction) -> Unit,
 ) {
+    val context = LocalContext.current
+    var amountText by remember { mutableStateOf(if (item.amount == 0.0) "" else formatAmount(item.amount)) }
+    LaunchedEffect(item.amount) {
+        val currentNumeric = amountText.toDoubleOrNull() ?: 0.0
+        if (kotlin.math.abs(currentNumeric - item.amount) > 0.0001) {
+            amountText = if (item.amount == 0.0) "" else formatAmount(item.amount)
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -211,6 +222,18 @@ private fun DraftEditor(
                     .clip(RoundedCornerShape(999.dp))
                     .background(SurfaceWhite)
                     .border(1.dp, Hairline, RoundedCornerShape(999.dp))
+                    .clickable {
+                        val initial = runCatching { java.time.LocalDate.parse(item.date) }.getOrElse { java.time.LocalDate.now() }
+                        android.app.DatePickerDialog(
+                            context,
+                            { _, y, m, d ->
+                                onChange(item.copy(date = java.time.LocalDate.of(y, m + 1, d).toString()))
+                            },
+                            initial.year,
+                            initial.monthValue - 1,
+                            initial.dayOfMonth,
+                        ).show()
+                    }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 color = InkSecondary,
                 fontSize = 12.sp,
@@ -224,9 +247,11 @@ private fun DraftEditor(
             Text("¥", color = Ink, fontWeight = FontWeight.Bold, fontSize = 28.sp, style = TabularFigures)
             Spacer(Modifier.width(6.dp))
             BasicTextField(
-                value = if (item.amount == 0.0) "" else formatAmount(item.amount),
-                onValueChange = { text ->
-                    onChange(item.copy(amount = text.toDoubleOrNull() ?: 0.0))
+                value = amountText,
+                onValueChange = { raw ->
+                    val filtered = sanitizeDecimalInput(raw)
+                    amountText = filtered
+                    onChange(item.copy(amount = filtered.toDoubleOrNull() ?: 0.0))
                 },
                 singleLine = true,
                 cursorBrush = SolidColor(Ink),
@@ -240,7 +265,7 @@ private fun DraftEditor(
                 ),
                 modifier = Modifier.weight(1f),
                 decorationBox = { inner ->
-                    if (item.amount == 0.0) {
+                    if (amountText.isEmpty()) {
                         Text("0.00", color = InkTertiary, fontSize = 28.sp, fontWeight = FontWeight.Bold, style = TabularFigures)
                     }
                     inner()
@@ -496,4 +521,26 @@ private fun AccountPills(
 }
 
 private fun formatAmount(value: Double): String =
-    if (value % 1.0 == 0.0) String.format("%.2f", value) else value.toString()
+    if (value % 1.0 == 0.0) value.toLong().toString() else "%.2f".format(value).trimEnd('0').trimEnd('.')
+
+internal fun sanitizeDecimalInput(raw: String): String {
+    val out = StringBuilder()
+    var hasDot = false
+    var decimalDigits = 0
+    for (ch in raw) {
+        when {
+            ch in '0'..'9' -> {
+                if (!hasDot || decimalDigits < 2) {
+                    out.append(ch)
+                    if (hasDot) decimalDigits += 1
+                }
+            }
+            ch == '.' && !hasDot -> {
+                if (out.isEmpty()) out.append('0')
+                out.append('.')
+                hasDot = true
+            }
+        }
+    }
+    return out.toString()
+}

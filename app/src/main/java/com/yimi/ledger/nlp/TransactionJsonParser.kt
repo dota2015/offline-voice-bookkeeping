@@ -39,7 +39,15 @@ class TransactionJsonParser(
             else -> emptyList()
         }
         val items = objects.mapNotNull {
-            toTransaction(it, today, sourceText, allowedCategories, allowedDetails, usageObjects)
+            toTransaction(
+                obj = it,
+                today = today,
+                sourceText = sourceText,
+                allowedCategories = allowedCategories,
+                allowedDetails = allowedDetails,
+                usageObjects = usageObjects,
+                singleBill = objects.size == 1,
+            )
         }
         val resolved = items.ifEmpty {
             recoverObjects(cleaned, today, sourceText, allowedCategories, allowedDetails, usageObjects)
@@ -54,6 +62,7 @@ class TransactionJsonParser(
         allowedCategories: List<String> = emptyList(),
         allowedDetails: Map<String, List<String>> = emptyMap(),
         usageObjects: List<String> = emptyList(),
+        singleBill: Boolean = true,
     ): ParsedTransaction? {
         val amount = readAmount(obj) ?: return null
         if (amount <= 0.0) return null
@@ -64,16 +73,19 @@ class TransactionJsonParser(
             else -> Categories.TYPE_EXPENSE
         }
         val rawCategory = readString(obj, "category").orEmpty().ifBlank { "其他" }
-        val parsedCategory = when {
+        val category = when {
             type == Categories.TYPE_TRANSFER -> "转账"
             rawCategory in allowedCategories -> rawCategory
             else -> Categories.normalize(type, rawCategory)
         }
-        val category = parsedCategory
-        val date = normalizeDate(readString(obj, "date"), today)
+        val date = normalizeDate(readString(obj, "date"), today, sourceText, singleBill)
         val note = readString(obj, "note").orEmpty()
-        val rawObject = readString(obj, "subcategory").orEmpty().trim()
-        val objectResolution = resolveUsageObject(rawObject, sourceText, usageObjects, note)
+        val rawObject = (
+            readString(obj, "usageObject")
+                ?: readString(obj, "object")
+                ?: readString(obj, "subcategory")
+            ).orEmpty().trim()
+        val objectResolution = resolveUsageObject(rawObject, sourceText, usageObjects, note, singleBill)
         val subcategory = objectResolution.value
         val rawDetailCategory = readString(obj, "detailCategory").orEmpty().trim()
         val catalogDetails = allowedDetails[category].orEmpty().ifEmpty {
@@ -85,9 +97,15 @@ class TransactionJsonParser(
                     sourceText.contains(candidate) ||
                     candidate in catalogDetails
                 )
-        } ?: guessDetailCategory(category, sourceText ?: "$note ${readString(obj, "rawText").orEmpty()}", catalogDetails)
-        val sourceNote = note.takeIf { sourceText == null || sharesText(it, sourceText) } ?: sourceText.orEmpty()
-        val safeNote = cleanObjectFromNote(sourceNote, objectResolution.value, sourceText)
+        } ?: guessDetailCategory(
+            category,
+            if (singleBill) (sourceText ?: "$note ${readString(obj, "rawText").orEmpty()}") else note,
+            catalogDetails,
+        )
+        val sourceNote = note.takeIf {
+            it.isNotBlank() && (sourceText == null || sharesText(it, sourceText))
+        } ?: if (singleBill) sourceText.orEmpty() else note
+        val safeNote = cleanObjectFromNote(sourceNote, objectResolution.value, if (singleBill) sourceText else null)
         return ParsedTransaction(amount, type, category, date, safeNote, subcategory = subcategory, detailCategory = detailCategory).sanitized()
     }
 
@@ -105,19 +123,37 @@ class TransactionJsonParser(
             ?: element.toString().trim('"')
     }
 
-    private fun normalizeDate(raw: String?, today: LocalDate): String {
-        if (raw.isNullOrBlank()) return today.format(DateReferenceBuilder.ISO)
-        dates.resolveRelative(raw, today)?.let { return it.format(DateReferenceBuilder.ISO) }
-        return runCatching { LocalDate.parse(raw.take(10), DateReferenceBuilder.ISO) }
-            .getOrElse { today }
-            .format(DateReferenceBuilder.ISO)
+    private fun normalizeDate(
+        raw: String?,
+        today: LocalDate,
+        sourceText: String? = null,
+        singleBill: Boolean = true,
+    ): String {
+        val todayIso = today.format(DateReferenceBuilder.ISO)
+        val parsedDate = when {
+            raw.isNullOrBlank() -> null
+            else -> dates.resolveRelative(raw, today)
+                ?: runCatching { LocalDate.parse(raw.take(10), DateReferenceBuilder.ISO) }.getOrNull()
+        }
+        if (singleBill && !sourceText.isNullOrBlank()) {
+            val sourceDate = dates.resolveRelative(sourceText, today)
+            if (sourceDate != null && (parsedDate == null || parsedDate == today)) {
+                return sourceDate.format(DateReferenceBuilder.ISO)
+            }
+        }
+        return parsedDate?.format(DateReferenceBuilder.ISO) ?: todayIso
     }
 
     fun stripThinkBlocks(raw: String): String {
         return raw
             .replace(THINK_BLOCK, "")
+            .replace(GEMMA_THOUGHT_BLOCK, "")
             .replace("<|im_start|>", "")
             .replace("<|im_end|>", "")
+            .replace("<|turn>", "")
+            .replace("<turn|>", "")
+            .replace("<start_of_turn>", "")
+            .replace("<end_of_turn>", "")
             .trim()
     }
 
@@ -167,10 +203,11 @@ class TransactionJsonParser(
     ): List<ParsedTransaction> {
         val matches = OBJECT_REGEX.findAll(raw).toList()
         if (matches.isEmpty()) return emptyList()
+        val singleBill = matches.size == 1
         return matches.mapNotNull { match ->
             runCatching {
                 val obj = json.parseToJsonElement(match.value) as? JsonObject ?: return@mapNotNull null
-                toTransaction(obj, today, sourceText, allowedCategories, allowedDetails, usageObjects)
+                toTransaction(obj, today, sourceText, allowedCategories, allowedDetails, usageObjects, singleBill)
             }.getOrNull()
         }
     }
@@ -192,18 +229,29 @@ class TransactionJsonParser(
         sourceText: String?,
         usageObjects: List<String>,
         note: String,
+        singleBill: Boolean = true,
     ): ObjectResolution {
-        val source = sourceText.orEmpty()
-        if (sourceText == null) return ObjectResolution(rawObject.ifBlank { "自己" })
+        val normalizedRaw = normalizeSelfPronoun(rawObject)
+        if (sourceText == null) return ObjectResolution(normalizedRaw.ifBlank { "自己" })
         val candidates = (BookkeepingPrompt.selectUsageObjects(usageObjects) + COMMON_OBJECTS)
             .map { it.trim() }
             .filter { it.isNotBlank() && it != "自己" }
             .distinct()
-        if (rawObject in candidates && source.contains(rawObject)) return ObjectResolution(rawObject)
-        val mentioned = candidates.filter { source.contains(it) }
-            .sortedWith(compareByDescending<String> { it.length }.thenBy { source.indexOf(it) })
-        return ObjectResolution(mentioned.firstOrNull() ?: "自己")
+        if (normalizedRaw == "自己") return ObjectResolution("自己")
+        if (normalizedRaw in candidates && sourceText.contains(normalizedRaw)) {
+            return ObjectResolution(normalizedRaw)
+        }
+        // In multi-bill utterances, inspect the bill's own note before scanning the full utterance,
+        // so one bill's person (e.g. "给女儿买玩具35，自己吃面20") does not leak onto every other bill.
+        val scopeText = if (singleBill) sourceText else note
+        val mentioned = candidates.filter { scopeText.contains(it) }
+            .sortedWith(compareByDescending<String> { it.length }.thenBy { scopeText.indexOf(it) })
+        val picked = mentioned.firstOrNull()?.let(::normalizeSelfPronoun)
+        return ObjectResolution(picked ?: "自己")
     }
+
+    private fun normalizeSelfPronoun(value: String): String =
+        if (value in SELF_PRONOUNS) "自己" else value
 
     private fun cleanObjectFromNote(note: String, objectValue: String, sourceText: String?): String {
         var cleaned = note
@@ -215,7 +263,7 @@ class TransactionJsonParser(
             cleaned = cleaned.replace("给$objectValue", "").replace(objectValue, "")
         }
         return cleaned
-            .replace(Regex("今天|昨天|前天|明天"), "")
+            .replace(Regex("大前天|前天|今天|昨天|明天|上周[一二三四五六日天]|本周[一二三四五六日天]"), "")
             .replace(Regex("\\d+(?:\\.\\d+)?\\s*(?:块钱|元钱|块|元)?"), "")
             .replace(Regex("^[，,、：:。；;\\s]+|[，,、：:。；;\\s]+$"), "")
             .trim()
@@ -232,13 +280,14 @@ class TransactionJsonParser(
         return Categories.guessSubcategory(category, text)
     }
 
-
     companion object {
         private val OBJECT_REGEX = Regex("""\{[^{}]*\}""")
         private val AMOUNT_IN_TEXT = Regex("""\d+(?:\.\d+)?""")
         private val THINK_BLOCK = Regex("""<think>[\s\S]*?</think>""", RegexOption.IGNORE_CASE)
+        private val GEMMA_THOUGHT_BLOCK = Regex("""<\|channel>thought[\s\S]*?<channel\|>""", RegexOption.IGNORE_CASE)
+        private val SELF_PRONOUNS = setOf("自己", "本人", "我", "我自己")
         private val COMMON_OBJECTS = listOf(
-            "本人", "我", "妈妈", "母亲", "爸爸", "父亲", "爸", "妈", "儿子", "女儿", "孩子", "小孩",
+            "妈妈", "母亲", "爸爸", "父亲", "爸", "妈", "儿子", "女儿", "孩子", "小孩",
             "哥哥", "姐姐", "弟弟", "妹妹", "老公", "老婆", "妻子", "丈夫", "家人", "父母",
             "爷爷", "奶奶", "外公", "外婆", "姥爷", "姥姥", "叔叔", "阿姨", "朋友", "同事",
         )

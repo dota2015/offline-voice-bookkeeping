@@ -25,6 +25,8 @@ class L2SemanticParser(
         categories: List<String> = Categories.EXPENSE + Categories.INCOME + "转账",
         subcategories: Map<String, List<String>> = emptyMap(),
         usageObjects: List<String> = emptyList(),
+        expenseCategories: List<String> = Categories.EXPENSE,
+        incomeCategories: List<String> = Categories.INCOME,
         onStage: (String) -> Unit = {},
     ): List<ParsedTransaction> = parseDetailed(
         text = text,
@@ -33,6 +35,8 @@ class L2SemanticParser(
         categories = categories,
         subcategories = subcategories,
         usageObjects = usageObjects,
+        expenseCategories = expenseCategories,
+        incomeCategories = incomeCategories,
         onStage = onStage,
     ).items
 
@@ -43,17 +47,32 @@ class L2SemanticParser(
         categories: List<String> = Categories.EXPENSE + Categories.INCOME + "转账",
         subcategories: Map<String, List<String>> = emptyMap(),
         usageObjects: List<String> = emptyList(),
+        expenseCategories: List<String> = Categories.EXPENSE,
+        incomeCategories: List<String> = Categories.INCOME,
         onStage: (String) -> Unit = {},
     ): L2ParseResult {
         val table = dates.build(today)
-        val prompt = BookkeepingPrompt.build(text, table, categories, subcategories, usageObjects)
+        val prompt = BookkeepingPrompt.buildForModel(
+            userText = text,
+            dateTable = table,
+            modelPath = modelPath,
+            categories = categories,
+            subcategories = subcategories,
+            usageObjects = usageObjects,
+        )
+        val effectiveDetails = if (subcategories.isNotEmpty()) subcategories else Categories.SUBCATEGORIES
+        val grammar = GbnfGrammar.dynamic(
+            expenseCategories = expenseCategories,
+            incomeCategories = incomeCategories,
+            subcategories = effectiveDetails,
+        )
         onStage("加载模型")
         val loadStarted = System.currentTimeMillis()
         lifecycle.preload(modelPath)
         val loadMs = System.currentTimeMillis() - loadStarted
         onStage("推理中")
         val inferStarted = System.currentTimeMillis()
-        val raw = lifecycle.generate(prompt, GbnfGrammar.dynamic(categories), maxTokens = LlamaRuntime.MAX_DECODE_TOKENS)
+        val raw = lifecycle.generate(prompt, grammar, maxTokens = LlamaRuntime.MAX_DECODE_TOKENS)
         val inferMs = System.currentTimeMillis() - inferStarted
         onStage("解析结果")
         return L2ParseResult(

@@ -252,4 +252,63 @@ class TransactionJsonParserTest {
         assertEquals("女儿", items[0].subcategory)
         assertEquals("待归类", items[0].detailCategory)
     }
+
+    @Test
+    fun parsesUsageObjectKeyAndGemmaThoughtChannel() {
+        val raw = """
+            <|channel>thought
+            分析中
+            <channel|>[{"date":"2026-12-23","note":"买玩具","usageObject":"女儿","amount":35,"type":"expense","category":"母婴亲子","detailCategory":"童装玩具"}]<turn|>
+        """.trimIndent()
+        val items = parser.parse(
+            raw = raw,
+            today = today,
+            sourceText = "给女儿买玩具35",
+            usageObjects = listOf("自己", "女儿"),
+        )
+        assertEquals(1, items.size)
+        assertEquals("母婴亲子", items[0].category)
+        assertEquals("童装玩具", items[0].detailCategory)
+        assertEquals("女儿", items[0].subcategory)
+        assertEquals("买玩具", items[0].note)
+    }
+
+    @Test
+    fun doesNotLeakUsageObjectAcrossMultipleBills() {
+        val raw = """
+            [
+              {"date":"2026-12-23","note":"买玩具","usageObject":"女儿","amount":35,"type":"expense","category":"母婴亲子","detailCategory":"童装玩具"},
+              {"date":"2026-12-23","note":"吃午饭","usageObject":"","amount":20,"type":"expense","category":"餐饮","detailCategory":"三餐外卖"}
+            ]
+        """.trimIndent()
+        val items = parser.parse(
+            raw = raw,
+            today = today,
+            sourceText = "给女儿买玩具35，自己吃午饭20",
+            usageObjects = listOf("自己", "女儿"),
+        )
+        assertEquals(2, items.size)
+        assertEquals("女儿", items[0].subcategory)
+        assertEquals("自己", items[1].subcategory)
+    }
+
+    @Test
+    fun normalizesSelfPronounToSelf() {
+        val items = parser.parse(
+            raw = """[{"date":"2026-12-23","note":"吃饭","usageObject":"我","amount":35,"type":"expense","category":"餐饮","detailCategory":"三餐外卖"}]""",
+            today = today,
+            sourceText = "我今天吃饭35",
+        )
+        assertEquals("自己", items[0].subcategory)
+    }
+
+    @Test
+    fun recoversRelativeDateFromSourceWhenModelDefaultsToToday() {
+        val items = parser.parse(
+            raw = """[{"date":"2026-12-23","note":"买菜","usageObject":"","amount":50,"type":"expense","category":"餐饮","detailCategory":"食材买菜"}]""",
+            today = today,
+            sourceText = "前天买菜50",
+        )
+        assertEquals("2026-12-21", items[0].date)
+    }
 }

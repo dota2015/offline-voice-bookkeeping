@@ -7,39 +7,48 @@ data class BookkeepingPromptParts(
     val user: String,
 )
 
+enum class PromptStyle {
+    MINICPM,
+    QWEN,
+    GEMMA4,
+    ;
+
+    companion object {
+        fun fromModelPath(modelPath: String?): PromptStyle {
+            val lower = modelPath.orEmpty().lowercase()
+            return when {
+                lower.contains("gemma") -> GEMMA4
+                lower.contains("qwen") -> QWEN
+                else -> MINICPM
+            }
+        }
+    }
+}
+
 object BookkeepingPrompt {
     /**
-     * MiniCPM5 ChatML prompt. Static rules stay in the system turn and the
-     * user turn contains only the utterance, so a 2B model cannot copy
-     * few-shot amounts into JSON. Thinking stays off so GBNF can emit JSON
-     * immediately. Relative dates are resolved later by DateReferenceBuilder,
-     * so the prompt only needs today/yesterday anchors.
-     *
-     * The full secondary-category catalog stays in the prompt so the model can
-     * classify by meaning, for example 吃火锅 → 聚餐请客. Names are serialized
-     * with internal primary-category labels to avoid extra display-name tokens.
-     *
-     * ChatML follows MiniCPM5 tokenizer.chat_template with thinking disabled:
-     * bos + system + user + assistant + empty think block.
+     * Build pure system instructions without model-specific chat tokens.
+     * Shared by both on-device GGUF models and OpenAI-compatible cloud LLMs.
      */
-    fun build(
-        userText: String,
+    fun buildSystemPrompt(
         dateTable: DateReferenceTable,
         categories: List<String> = Categories.EXPENSE + Categories.INCOME + "转账",
         subcategories: Map<String, List<String>> = emptyMap(),
         usageObjects: List<String> = emptyList(),
-    ): String = buildParts(userText, dateTable, categories, subcategories, usageObjects).toLocalChatMl()
+    ): String {
+        val today = dateTable.today
+        val todayIso = dateTable.iso("今天") ?: today.toString()
+        val yesterdayIso = dateTable.iso("昨天") ?: today.minusDays(1).toString()
+        val dayBeforeIso = dateTable.iso("前天") ?: today.minusDays(2).toString()
+        val threeDaysAgoIso = dateTable.iso("大前天") ?: today.minusDays(3).toString()
+        val todayWeekday = DateReferenceBuilder.WEEKDAY_LABELS[today.dayOfWeek.value - 1]
+        val thisWeekLine = DateReferenceBuilder.WEEKDAY_LABELS.mapNotNull { label ->
+            dateTable.iso("本$label")?.let { "$label=${it.substring(5)}" }
+        }.joinToString(" ")
+        val lastWeekLine = DateReferenceBuilder.WEEKDAY_LABELS.mapNotNull { label ->
+            dateTable.iso("上$label")?.let { "上$label=${it.substring(5)}" }
+        }.joinToString(" ")
 
-    /** Builds provider-neutral turns for APIs that apply their own chat template. */
-    fun buildParts(
-        userText: String,
-        dateTable: DateReferenceTable,
-        categories: List<String> = Categories.EXPENSE + Categories.INCOME + "转账",
-        subcategories: Map<String, List<String>> = emptyMap(),
-        usageObjects: List<String> = emptyList(),
-    ): BookkeepingPromptParts {
-        val today = dateTable.iso("今天") ?: dateTable.today.toString()
-        val yesterday = dateTable.iso("昨天") ?: dateTable.today.minusDays(1).toString()
         val categoryLine = categories
             .map { it.trim() }
             .filter { it.isNotEmpty() }
@@ -48,41 +57,119 @@ object BookkeepingPrompt {
             .ifBlank { (Categories.EXPENSE + Categories.INCOME + "转账").distinct().joinToString("、") }
         val objectLine = selectUsageObjects(usageObjects).joinToString("、")
         val subcategoryLine = formatSubcategories(subcategories)
-        val system = buildString {
-            append("关闭思考，只输出 JSON。\n")
-            append("解析记账，只输出 JSON 数组。字段 amount,type,category,date,note,subcategory,detailCategory。\n")
-            append("只解析用户消息里实际提到的账单，有几笔就输出几笔。")
-            append("禁止编造用户没有说出的金额、商品、分类或额外账单。")
-            append("amount 必须来自用户原话中的金额。\n")
-            append("type 为 expense、income 或 transfer。category 必须使用下列名称：")
-            append(categoryLine)
+
+        return buildString {
+            append("关闭思考，只输出 JSON 数组，不要输出解释或多余文字。\n")
+            append("将用户的记账话语解析为 JSON 数组，字段顺序固定为：date,note,usageObject,amount,type,category,detailCategory。\n")
+            append("严格遵守：\n")
+            append("1. 只解析用户消息里实际提到的账单，有几笔就输出几笔；禁止编造用户没有说出的金额、商品、对象或额外账单。\n")
+            append("2. amount 必须严格来自用户原话中的数字或中文金额（纯数字）。\n")
+            append("3. note 只写消费或收入事项本身（如买玩具、吃火锅、打车），不要包含日期、金额和人物对象；转账时 note 写清账户。\n")
+            append("4. usageObject 填写用户原话中出现的使用对象原词（谁用/给谁花），未提到对象则填空字符串\"\"。常用对象：")
+            append(objectLine)
             append("。\n")
-            append("detailCategory 从对应一级分类的二级分类中选择语义最匹配的一项，没有合适项则填空字符串。")
-            append("分类时结合使用对象和消费语义判断，不要只按商品词机械匹配。儿童相关消费优先归入母婴亲子，家庭日常用品归入购物消费，学校培训和学习资料归入学习教育。")
+            append("5. type 为 expense（支出）、income（收入）或 transfer（转账）。\n")
+            append("6. category 必须使用下列名称：")
+            append(categoryLine)
+            append("。分类时结合使用对象和消费语义判断，不要机械按商品词归类：儿童相关消费归入母婴亲子，家庭日用和普通商品归入购物，学校培训和学习资料归入学习教育。\n")
+            append("7. detailCategory 必须从所选 category 对应的二级分类中选择语义最匹配的一项，没有合适项则填空字符串\"\"。")
             if (subcategoryLine.isNotBlank()) {
                 append("二级分类：")
                 append(subcategoryLine)
             }
             append('\n')
-            append("subcategory 必须填写用户原话中出现的使用对象原词，没有提到对象则填空字符串。常用对象：")
-            append(objectLine)
-            append("。\n")
-            append("今天=$today，昨天=$yesterday。date 用 YYYY-MM-DD。转账时 note 写清账户。")
+            append("8. 日期参考（date 严格用 YYYY-MM-DD）：")
+            append("今天=$todayIso（$todayWeekday），昨天=$yesterdayIso，前天=$dayBeforeIso，大前天=$threeDaysAgoIso。")
+            if (thisWeekLine.isNotBlank()) {
+                append("本周：$thisWeekLine。")
+            }
+            if (lastWeekLine.isNotBlank()) {
+                append("上周：$lastWeekLine。")
+            }
         }
-
-        return BookkeepingPromptParts(system = system, user = userText)
     }
 
-    private fun BookkeepingPromptParts.toLocalChatMl(): String = buildString {
-        append("<s>")
-        append("<|im_start|>system\n")
-        append(system)
-        append("<|im_end|>\n")
-        append("<|im_start|>user\n")
-        append(user)
-        append("<|im_end|>\n")
-        append("<|im_start|>assistant\n")
-        append("<think>\n\n</think>\n\n")
+    /** Builds provider-neutral turns for APIs that apply their own chat template. */
+    fun buildParts(
+        userText: String,
+        dateTable: DateReferenceTable,
+        categories: List<String> = Categories.EXPENSE + Categories.INCOME + "转账",
+        subcategories: Map<String, List<String>> = emptyMap(),
+        usageObjects: List<String> = emptyList(),
+    ): BookkeepingPromptParts = BookkeepingPromptParts(
+        system = buildSystemPrompt(dateTable, categories, subcategories, usageObjects),
+        user = userText,
+    )
+
+    /**
+     * Format the bookkeeping prompt with the chat template matching the loaded GGUF model.
+     */
+    fun buildForModel(
+        userText: String,
+        dateTable: DateReferenceTable,
+        modelPath: String? = null,
+        categories: List<String> = Categories.EXPENSE + Categories.INCOME + "转账",
+        subcategories: Map<String, List<String>> = emptyMap(),
+        usageObjects: List<String> = emptyList(),
+    ): String {
+        val style = PromptStyle.fromModelPath(modelPath)
+        val parts = buildParts(userText, dateTable, categories, subcategories, usageObjects)
+        return wrap(parts.system, parts.user, style)
+    }
+
+    /**
+     * MiniCPM5 ChatML prompt (default). Kept for direct callers and unit tests.
+     */
+    fun build(
+        userText: String,
+        dateTable: DateReferenceTable,
+        categories: List<String> = Categories.EXPENSE + Categories.INCOME + "转账",
+        subcategories: Map<String, List<String>> = emptyMap(),
+        usageObjects: List<String> = emptyList(),
+    ): String = buildForModel(
+        userText = userText,
+        dateTable = dateTable,
+        modelPath = null,
+        categories = categories,
+        subcategories = subcategories,
+        usageObjects = usageObjects,
+    )
+
+    internal fun wrap(system: String, userText: String, style: PromptStyle): String = when (style) {
+        PromptStyle.MINICPM -> buildString {
+            append("<s>")
+            append("<|im_start|>system\n")
+            append(system)
+            append("<|im_end|>\n")
+            append("<|im_start|>user\n")
+            append(userText)
+            append("<|im_end|>\n")
+            append("<|im_start|>assistant\n")
+            append("<think>\n\n</think>\n\n")
+        }
+        PromptStyle.QWEN -> buildString {
+            // Qwen3 / Qwen3.5 uses ChatML without a leading <s> token.
+            append("<|im_start|>system\n")
+            append(system)
+            append("<|im_end|>\n")
+            append("<|im_start|>user\n")
+            append(userText)
+            append("<|im_end|>\n")
+            append("<|im_start|>assistant\n")
+            append("<think>\n\n</think>\n\n")
+        }
+        PromptStyle.GEMMA4 -> buildString {
+            // Gemma 4 IT uses <|turn>/<turn|> delimiters and <|channel>thought<channel|> for thinking.
+            // BOS (<bos>) is added automatically by llama_tokenize(add_special=true).
+            append("<|turn>system\n")
+            append(system)
+            append("<turn|>\n")
+            append("<|turn>user\n")
+            append(userText)
+            append("<turn|>\n")
+            append("<|turn>model\n")
+            append("<|channel>thought\n<channel|>")
+        }
     }
 
     internal fun selectUsageObjects(usageObjects: List<String>): List<String> {

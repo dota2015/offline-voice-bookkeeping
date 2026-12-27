@@ -22,7 +22,10 @@ data class CloudLlmConfig(
     val baseUrl: String = "",
     val apiKey: String = "",
     val model: String = "",
-)
+) {
+    val isConfigured: Boolean
+        get() = baseUrl.isNotBlank() && apiKey.isNotBlank() && model.isNotBlank()
+}
 
 data class AppSettings(
     val webDav: WebDavConfig = WebDavConfig(),
@@ -31,7 +34,10 @@ data class AppSettings(
     val selectedLlmModelId: String = "minicpm5-2b-q4km",
     val parserMode: String = "local",
     val cloudLlm: CloudLlmConfig = CloudLlmConfig(),
-)
+) {
+    val isCloudMode: Boolean get() = parserMode == SettingsStore.PARSER_CLOUD
+    val isCloudReady: Boolean get() = isCloudMode && cloudLlm.isConfigured
+}
 
 class SettingsStore(private val context: Context) {
     val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->

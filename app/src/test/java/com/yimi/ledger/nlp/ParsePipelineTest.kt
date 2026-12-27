@@ -44,7 +44,7 @@ class ParsePipelineTest {
         }
     }
 
-    private fun ggufFile() = tmp.newFile("custom.gguf").also { file ->
+    private fun ggufFile(name: String = "custom.gguf") = tmp.newFile(name).also { file ->
         RandomAccessFile(file, "rw").use { raf ->
             raf.setLength(1_200_000L)
             raf.seek(0)
@@ -60,10 +60,10 @@ class ParsePipelineTest {
             l2 = L2SemanticParser(lifecycle),
             lifecycle = lifecycle,
             llama = engine,
-            llmModelFile = { ggufFile() },
+            llmModelFile = { ggufFile("custom.gguf") },
         )
         val outcome = pipeline.parse("今天吃饭35。", LocalDate.of(2026, 12, 23))
-        assertEquals("MiniCPM5-2B", outcome.engine)
+        assertEquals("custom", outcome.engine)
         assertEquals(1, outcome.items.size)
         assertEquals(35.0, outcome.items[0].amount, 0.0001)
         assertEquals("餐饮", outcome.items[0].category)
@@ -90,19 +90,19 @@ class ParsePipelineTest {
     fun parsesUsageObjectWithFullSubcategoryCatalog() = runBlocking {
         val engine = FakeEngine(
             isNativeAvailable = true,
-            output = """[{"amount":30,"type":"expense","category":"购物","date":"2026-12-25","note":"买玩具","subcategory":"儿子","detailCategory":""}]""",
+            output = """[{"date":"2026-12-25","note":"买玩具","usageObject":"儿子","amount":30,"type":"expense","category":"购物","detailCategory":""}]""",
         )
         val lifecycle = ModelLifecycleManager(engine, CoroutineScope(Dispatchers.Unconfined))
         val pipeline = ParsePipeline(
             l2 = L2SemanticParser(lifecycle),
             lifecycle = lifecycle,
             llama = engine,
-            llmModelFile = { ggufFile() },
+            llmModelFile = { ggufFile("custom.gguf") },
             categoryProvider = { productionCategories() },
             usageObjectProvider = { listOf("自己", "儿子", "女儿") },
         )
         val outcome = pipeline.parse("儿子买玩具30。", LocalDate.of(2026, 12, 25))
-        assertEquals("MiniCPM5-2B", outcome.engine)
+        assertEquals("custom", outcome.engine)
         assertEquals(1, outcome.items.size)
         assertEquals(30.0, outcome.items[0].amount, 0.0001)
         assertEquals("购物", outcome.items[0].category)
@@ -117,6 +117,7 @@ class ParsePipelineTest {
         assertTrue(engine.lastGrammar.contains("\\\"购物\\\""))
         assertTrue(engine.lastGrammar.contains("\\\"学习教育\\\""))
         assertTrue(engine.lastGrammar.contains("\\\"宠物\\\""))
+        assertTrue(engine.lastGrammar.contains("expense-pair"))
         assertEquals(LlamaRuntime.MAX_DECODE_TOKENS, engine.lastMaxTokens)
         assertTrue(PromptBudget.fitsContext(engine.lastPrompt))
         assertTrue(engine.lastPrompt.contains("<|im_start|>user\n儿子买玩具30。<|im_end|>"))
@@ -140,12 +141,12 @@ class ParsePipelineTest {
             l2 = L2SemanticParser(lifecycle),
             lifecycle = lifecycle,
             llama = engine,
-            llmModelFile = { ggufFile() },
+            llmModelFile = { ggufFile("custom.gguf") },
             categoryProvider = { productionCategories() },
             usageObjectProvider = { listOf("自己", "儿子", "女儿") },
         )
         val outcome = pipeline.parse("女儿买玩具35。", LocalDate.of(2026, 12, 26))
-        assertEquals("MiniCPM5-2B", outcome.engine)
+        assertEquals("custom", outcome.engine)
         assertEquals(1, outcome.items.size)
         assertEquals(35.0, outcome.items[0].amount, 0.0001)
         assertEquals("购物", outcome.items[0].category)
@@ -155,6 +156,84 @@ class ParsePipelineTest {
         assertTrue(engine.lastPrompt.contains("常用对象：自己、儿子、女儿"))
         assertTrue(!engine.lastPrompt.contains("儿子买玩具30"))
         assertTrue(!engine.lastPrompt.contains("吃火锅88"))
+    }
+
+    @Test
+    fun usesModelSpecificTemplateAndReportsRealModelName() = runBlocking {
+        val engine = FakeEngine(
+            isNativeAvailable = true,
+            output = """[{"date":"2026-12-26","note":"吃火锅","usageObject":"","amount":88,"type":"expense","category":"餐饮","detailCategory":"聚餐请客"}]""",
+        )
+        val lifecycle = ModelLifecycleManager(engine, CoroutineScope(Dispatchers.Unconfined))
+        val gemmaFile = ggufFile("gemma-4-2b-it-Q4_K_M.gguf")
+        val qwenFile = ggufFile("Qwen3.5-2B-Q4_K_M.gguf")
+        var activeFile = gemmaFile
+        val pipeline = ParsePipeline(
+            l2 = L2SemanticParser(lifecycle),
+            lifecycle = lifecycle,
+            llama = engine,
+            llmModelFile = { activeFile },
+            categoryProvider = { productionCategories() },
+        )
+
+        val gemmaOutcome = pipeline.parse("吃火锅88", LocalDate.of(2026, 12, 26))
+        assertEquals("Gemma-4-2B", gemmaOutcome.engine)
+        assertTrue(engine.lastPrompt.startsWith("<|turn>system\n"))
+        assertTrue(engine.lastPrompt.endsWith("<|turn>model\n<|channel>thought\n<channel|>"))
+
+        activeFile = qwenFile
+        val qwenOutcome = pipeline.parse("吃火锅88", LocalDate.of(2026, 12, 26))
+        assertEquals("Qwen3.5-2B", qwenOutcome.engine)
+        assertTrue(engine.lastPrompt.startsWith("<|im_start|>system\n"))
+        assertTrue(!engine.lastPrompt.startsWith("<s>"))
+    }
+
+    @Test
+    fun cloudModeSendsCleanSystemAndUserMessages() = runBlocking {
+        val server = okhttp3.mockwebserver.MockWebServer()
+        server.enqueue(
+            okhttp3.mockwebserver.MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """{"choices":[{"message":{"content":"[{\"date\":\"2026-12-26\",\"note\":\"吃饭\",\"usageObject\":\"\",\"amount\":35,\"type\":\"expense\",\"category\":\"餐饮\",\"detailCategory\":\"三餐外卖\"}]"}}]}""",
+                ),
+        )
+        server.start()
+        try {
+            val engine = FakeEngine(isNativeAvailable = false)
+            val lifecycle = ModelLifecycleManager(engine, CoroutineScope(Dispatchers.Unconfined))
+            val pipeline = ParsePipeline(
+                l2 = L2SemanticParser(lifecycle),
+                lifecycle = lifecycle,
+                llama = engine,
+                llmModelFile = { null },
+                categoryProvider = { productionCategories() },
+                cloudLlm = CloudLlmClient(),
+                parserSettingsProvider = {
+                    com.yimi.ledger.data.AppSettings(
+                        parserMode = com.yimi.ledger.data.SettingsStore.PARSER_CLOUD,
+                        cloudLlm = com.yimi.ledger.data.CloudLlmConfig(
+                            baseUrl = server.url("/v1").toString(),
+                            apiKey = "test-key",
+                            model = "gpt-4o-mini",
+                        ),
+                    )
+                },
+            )
+            val outcome = pipeline.parse("今天吃饭35。", LocalDate.of(2026, 12, 26))
+            assertEquals("cloud:gpt-4o-mini", outcome.engine)
+            assertEquals(1, outcome.items.size)
+            assertEquals("餐饮", outcome.items[0].category)
+            assertEquals("三餐外卖", outcome.items[0].detailCategory)
+
+            val recorded = server.takeRequest()
+            val bodyText = recorded.body.readUtf8()
+            assertTrue(!bodyText.contains("<|im_start|>"))
+            assertTrue(!bodyText.contains("<think>"))
+            assertTrue(bodyText.contains("今天吃饭35。"))
+        } finally {
+            server.shutdown()
+        }
     }
 
     private fun productionCategories(): List<CategoryEntity> {

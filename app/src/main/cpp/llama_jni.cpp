@@ -397,22 +397,25 @@ static jbyteArray native_generate_bytes(
 
     llama_memory_clear(llama_get_memory(handle->ctx), true);
 
+    const bool has_explicit_bos =
+            prompt_utf8.rfind("<s>", 0) == 0 || prompt_utf8.rfind("<bos>", 0) == 0;
+    const bool add_special = !has_explicit_bos;
     const int n_prompt = -llama_tokenize(
-            vocab, prompt_utf8.c_str(), (int) prompt_utf8.size(), nullptr, 0, true, true);
+            vocab, prompt_utf8.c_str(), (int) prompt_utf8.size(), nullptr, 0, add_special, true);
     if (n_prompt <= 0) {
         set_error("提示词分词失败");
         return utf8_to_jbytes(env, "");
     }
     std::vector<llama_token> tokens(n_prompt);
     if (llama_tokenize(vocab, prompt_utf8.c_str(), (int) prompt_utf8.size(),
-                       tokens.data(), (int) tokens.size(), true, true) < 0) {
+                       tokens.data(), (int) tokens.size(), add_special, true) < 0) {
         set_error("提示词分词失败");
         return utf8_to_jbytes(env, "");
     }
     note_stage("tokenize_done tokens=" + std::to_string(n_prompt));
 
     const int n_ctx = static_cast<int>(llama_n_ctx(handle->ctx));
-    const int limit = max_tokens > 0 ? max_tokens : 128;
+    const int limit = max_tokens > 0 ? max_tokens : 384;
     const int headroom = n_ctx - n_prompt;
     if (n_prompt >= n_ctx || headroom < 16) {
         set_error("提示词超过上下文长度");
@@ -430,6 +433,10 @@ static jbyteArray native_generate_bytes(
     const int decode_limit = std::min(limit, headroom);
     int n_pos = n_prompt;
     int decode_tokens_n = 0;
+    bool in_string = false;
+    bool escaped = false;
+    bool saw_array_open = false;
+    int array_depth = 0;
     const auto decode_started = std::chrono::steady_clock::now();
     for (int i = 0; i < decode_limit; ++i) {
         if (cancelled_or_late(deadline)) break;
@@ -442,15 +449,35 @@ static jbyteArray native_generate_bytes(
         if (llama_vocab_is_eog(vocab, token)) {
             break;
         }
-        output += token_piece(vocab, token);
-        if (output.find("<|im_end|>") != std::string::npos) {
+        const std::string piece = token_piece(vocab, token);
+        output += piece;
+        if (output.find("<|im_end|>") != std::string::npos ||
+            output.find("<turn|>") != std::string::npos ||
+            output.find("<end_of_turn>") != std::string::npos) {
             break;
         }
-        // JSON array is complete once a top-level closing bracket appears after '['.
-        const auto start = output.find('[');
-        const auto end = output.rfind(']');
-        const bool json_complete = start != std::string::npos && end != std::string::npos && end > start;
-        if (json_complete) {
+        // Track JSON array bracket depth outside string literals so ']' in a note cannot truncate output.
+        for (char ch : piece) {
+            if (in_string) {
+                if (escaped) {
+                    escaped = false;
+                } else if (ch == '\\') {
+                    escaped = true;
+                } else if (ch == '"') {
+                    in_string = false;
+                }
+            } else {
+                if (ch == '"') {
+                    in_string = true;
+                } else if (ch == '[') {
+                    saw_array_open = true;
+                    array_depth += 1;
+                } else if (ch == ']') {
+                    array_depth -= 1;
+                }
+            }
+        }
+        if (saw_array_open && array_depth == 0) {
             break;
         }
         if (n_pos >= n_ctx) {

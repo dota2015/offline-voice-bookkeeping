@@ -17,22 +17,25 @@ object ModelPaths {
             .getString(SettingsStore.MODEL_KEY, SettingsStore.DEFAULT_LLM)
         val selectedFile = ModelCatalog.LLM_CHOICES.firstOrNull { it.id == selected }
             ?.files?.firstOrNull()?.fileName
-        val preferred = listOfNotNull(
-            selectedFile,
-            "MiniCPM5-2B-Q4_K_M.gguf",
-            "MiniCPM5-1B-Q4_K_M.gguf",
-            "Qwen3.5-0.8B-Q4_K_M.gguf",
-            "Qwen3.5-2B-Q4_K_M.gguf",
-            "gemma-4-2b-it-Q4_K_M.gguf",
-        )
+        val expectedByFile = ModelCatalog.LLM_CHOICES
+            .flatMap { it.files }
+            .associate { it.fileName to it.expectedSize }
+        val preferred = (listOfNotNull(selectedFile) + ModelCatalog.LLM_CHOICES.mapNotNull { it.files.firstOrNull()?.fileName }).distinct()
         preferred.map { File(dir, it) }.firstOrNull { file ->
-            val expected = if (file.name == "MiniCPM5-2B-Q4_K_M.gguf") ModelCatalog.MINICPM_SIZE else 0L
+            val expected = expectedByFile[file.name] ?: 0L
             GgufValidator.validate(file, expectedSize = expected).ok
         }?.let { return it }
         return dir.listFiles()?.firstOrNull { file ->
             file.extension.equals("gguf", true) && GgufValidator.validate(file).ok
         }
     }
+
+    fun expectedSizeFor(fileName: String): Long =
+        ModelCatalog.LLM_CHOICES.flatMap { it.files }.firstOrNull { it.fileName == fileName }?.expectedSize ?: 0L
+
+    fun displayNameFor(file: File): String =
+        ModelCatalog.LLM_CHOICES.firstOrNull { spec -> spec.files.any { it.fileName == file.name } }?.displayName
+            ?: file.nameWithoutExtension
 
     fun asrReady(context: Context): Boolean =
         asrModel(context).let { it.exists() && it.length() == 239_233_841L } &&

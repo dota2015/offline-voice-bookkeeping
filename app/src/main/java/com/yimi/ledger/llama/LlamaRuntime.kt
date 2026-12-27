@@ -10,7 +10,7 @@ package com.yimi.ledger.llama
  */
 object LlamaRuntime {
     const val N_CTX = 4096
-    const val MAX_DECODE_TOKENS = 128
+    const val MAX_DECODE_TOKENS = 384
     const val MIN_DECODE_HEADROOM = 32
     const val PROMPT_SAFETY_TOKENS = 64
 }

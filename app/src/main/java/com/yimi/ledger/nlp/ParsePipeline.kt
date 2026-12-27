@@ -1,14 +1,16 @@
 package com.yimi.ledger.nlp
 
-import com.yimi.ledger.data.model.ParseOutcome
 import com.yimi.ledger.data.AppSettings
 import com.yimi.ledger.data.SettingsStore
 import com.yimi.ledger.data.db.CategoryEntity
+import com.yimi.ledger.data.model.Categories
+import com.yimi.ledger.data.model.ParseOutcome
 import com.yimi.ledger.llama.LlamaBridge
 import com.yimi.ledger.llama.LlamaEngine
 import com.yimi.ledger.llama.ModelLifecycleManager
 import com.yimi.ledger.models.GgufValidator
 import com.yimi.ledger.models.ModelCatalog
+import com.yimi.ledger.models.ModelPaths
 import java.io.File
 import java.time.LocalDate
 
@@ -46,10 +48,10 @@ class ParsePipeline(
                 rawText = cleaned,
                 engine = "none",
                 fallbackReason = "llm-missing",
-                detail = "未找到可用的 MiniCPM5-2B GGUF",
+                detail = "未找到可用的端侧大模型 GGUF",
             )
         }
-        val expected = if (model.name == ModelCatalog.MINICPM_FILE) ModelCatalog.MINICPM_SIZE else 0L
+        val expected = ModelPaths.expectedSizeFor(model.name)
         val gguf = GgufValidator.validate(model, expectedSize = expected)
         if (!gguf.ok) {
             return ParseOutcome(
@@ -70,15 +72,16 @@ class ParsePipeline(
                 detail = detail,
             )
         }
-        val (categories, subcategories, usageObjects) = catalog
         val parsed = runCatching {
             l2.parseDetailed(
                 text = cleaned,
                 modelPath = model.absolutePath,
                 today = today,
-                categories = categories,
-                subcategories = subcategories,
-                usageObjects = usageObjects,
+                categories = catalog.categories,
+                subcategories = catalog.subcategories,
+                usageObjects = catalog.usageObjects,
+                expenseCategories = catalog.expenseCategories,
+                incomeCategories = catalog.incomeCategories,
                 onStage = onStage,
             )
         }
@@ -101,7 +104,7 @@ class ParsePipeline(
             ParseOutcome(
                 items = items,
                 rawText = cleaned,
-                engine = "MiniCPM5-2B",
+                engine = engineNameFor(model),
                 rawModelOutput = detailed.rawOutput,
                 loadMs = detailed.loadMs,
                 inferMs = detailed.inferMs,
@@ -145,42 +148,75 @@ class ParsePipeline(
         (llama as? LlamaBridge)?.requestCancel()
     }
 
-    private suspend fun buildCatalog(): Triple<List<String>, Map<String, List<String>>, List<String>> {
+    private data class CatalogSnapshot(
+        val categories: List<String>,
+        val expenseCategories: List<String>,
+        val incomeCategories: List<String>,
+        val subcategories: Map<String, List<String>>,
+        val usageObjects: List<String>,
+    )
+
+    private suspend fun buildCatalog(): CatalogSnapshot {
         val categoryRows = runCatching { categoryProvider() }.getOrDefault(emptyList())
         val roots = categoryRows.filter { it.parentId == null }
-        val categories = roots.map { it.name }.ifEmpty { com.yimi.ledger.data.model.Categories.EXPENSE + com.yimi.ledger.data.model.Categories.INCOME + "转账" }
+        val expenseCategories = roots.filter { it.type == Categories.TYPE_EXPENSE }
+            .sortedBy { it.sortOrder }.map { it.name }.distinct().ifEmpty { Categories.EXPENSE }
+        val incomeCategories = roots.filter { it.type == Categories.TYPE_INCOME }
+            .sortedBy { it.sortOrder }.map { it.name }.distinct().ifEmpty { Categories.INCOME }
+        val categories = (expenseCategories + incomeCategories + "转账").distinct()
         val subcategories = linkedMapOf<String, List<String>>()
         categoryRows.filter { it.parentId != null }.groupBy { it.parentId!! }.forEach { (parentId, children) ->
             val parent = roots.firstOrNull { it.id == parentId } ?: return@forEach
-            subcategories[parent.name] = children.sortedBy { it.sortOrder }.map { it.name }
+            subcategories[parent.name] = children.sortedBy { it.sortOrder }.map { it.name }.distinct()
         }
         val usageObjects = runCatching { usageObjectProvider() }.getOrDefault(emptyList())
-        return Triple(categories, subcategories, usageObjects)
+        return CatalogSnapshot(
+            categories = categories,
+            expenseCategories = expenseCategories,
+            incomeCategories = incomeCategories,
+            subcategories = subcategories,
+            usageObjects = usageObjects,
+        )
     }
 
     private suspend fun parseCloud(
         text: String,
         today: LocalDate,
-        catalog: Triple<List<String>, Map<String, List<String>>, List<String>>,
+        catalog: CatalogSnapshot,
         settings: AppSettings,
         onStage: (String) -> Unit,
     ): ParseOutcome {
         val client = cloudLlm ?: return ParseOutcome(emptyList(), text, "cloud", "cloud-unavailable", "云端模型不可用")
-        val (categories, subcategories, usageObjects) = catalog
         onStage("请求云端模型")
         val prompt = BookkeepingPrompt.buildParts(
             userText = text,
             dateTable = DateReferenceBuilder().build(today),
-            categories = categories,
-            subcategories = subcategories,
-            usageObjects = usageObjects,
+            categories = catalog.categories,
+            subcategories = catalog.subcategories,
+            usageObjects = catalog.usageObjects,
         )
-        val result = client.complete(prompt.system, prompt.user, settings.cloudLlm)
+        val inferStarted = System.currentTimeMillis()
+        val result = client.complete(systemPrompt = prompt.system, userText = prompt.user, config = settings.cloudLlm)
+        val inferMs = System.currentTimeMillis() - inferStarted
         val raw = result.getOrElse {
-            return ParseOutcome(emptyList(), text, "cloud", "cloud-error", it.message, rawModelOutput = null)
+            return ParseOutcome(
+                items = emptyList(),
+                rawText = text,
+                engine = "cloud:${settings.cloudLlm.model}",
+                fallbackReason = "cloud-error",
+                detail = it.message,
+                rawModelOutput = null,
+                inferMs = inferMs,
+            )
         }
-        val items = TransactionJsonParser().parse(raw, today, text, categories, subcategories, usageObjects)
-            .map { AccountResolver.resolve(text, it) }
+        val items = TransactionJsonParser().parse(
+            raw = raw,
+            today = today,
+            sourceText = text,
+            allowedCategories = catalog.categories,
+            allowedDetails = catalog.subcategories,
+            usageObjects = catalog.usageObjects,
+        ).map { AccountResolver.resolve(text, it) }
         return ParseOutcome(
             items = items,
             rawText = text,
@@ -188,6 +224,18 @@ class ParsePipeline(
             fallbackReason = if (items.isEmpty()) "cloud-empty" else null,
             detail = "云端模型已返回",
             rawModelOutput = raw,
+            inferMs = inferMs,
         )
+    }
+
+    companion object {
+        internal fun engineNameFor(model: File): String = when (model.name) {
+            ModelCatalog.MINICPM_FILE -> "MiniCPM5-2B"
+            "MiniCPM5-1B-Q4_K_M.gguf" -> "MiniCPM5-1B"
+            "Qwen3.5-0.8B-Q4_K_M.gguf" -> "Qwen3.5-0.8B"
+            "Qwen3.5-2B-Q4_K_M.gguf" -> "Qwen3.5-2B"
+            "gemma-4-2b-it-Q4_K_M.gguf" -> "Gemma-4-2B"
+            else -> model.nameWithoutExtension.ifBlank { "local-llm" }
+        }
     }
 }

@@ -14,11 +14,13 @@ class ModelLifecycleManagerTest {
         var loaded = false
         var loadCount = 0
         var releaseCount = 0
+        val loadedPaths = mutableListOf<String>()
         override val isNativeAvailable: Boolean = true
         override fun isLoaded(): Boolean = loaded
         override suspend fun load(modelPath: String) {
             loaded = true
             loadCount++
+            loadedPaths += modelPath
         }
         override suspend fun generate(prompt: String, grammar: String, maxTokens: Int): String = "[]"
         override fun release() {
@@ -35,6 +37,18 @@ class ModelLifecycleManagerTest {
         manager.preload("/tmp/model.gguf")
         assertTrue(engine.loaded)
         assertTrue(engine.loadCount == 1)
+    }
+
+    @Test
+    fun switchingModelPathReleasesOldAndLoadsNew() = runTest {
+        val engine = FakeEngine()
+        val manager = ModelLifecycleManager(engine, this)
+        manager.preload("/tmp/minicpm.gguf")
+        manager.preload("/tmp/qwen3.5.gguf")
+        assertTrue(engine.loaded)
+        assertTrue(engine.releaseCount == 1)
+        assertTrue(engine.loadCount == 2)
+        assertTrue(engine.loadedPaths == listOf("/tmp/minicpm.gguf", "/tmp/qwen3.5.gguf"))
     }
 
     @Test

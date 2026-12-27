@@ -146,6 +146,56 @@ class BookkeepingPromptTest {
         assertFalse(prompt.contains("原话相关二级分类"))
     }
 
+    @Test
+    fun usesQwenTemplateWithoutLeadingBosToken() {
+        val prompt = BookkeepingPrompt.buildForModel(
+            userText = "昨天打车25",
+            dateTable = table,
+            modelPath = "/files/models/llm/Qwen3.5-2B-Q4_K_M.gguf",
+            categories = roots,
+            subcategories = defaultSubcategories,
+        )
+        assertTrue(prompt.startsWith("<|im_start|>system\n"))
+        assertFalse(prompt.startsWith("<s>"))
+        assertTrue(prompt.endsWith("<|im_start|>assistant\n<think>\n\n</think>\n\n"))
+        assertTrue(PromptBudget.fitsContext(prompt))
+    }
+
+    @Test
+    fun usesGemma4TurnAndThoughtChannelTemplate() {
+        val prompt = BookkeepingPrompt.buildForModel(
+            userText = "前天买菜50",
+            dateTable = table,
+            modelPath = "/files/models/llm/gemma-4-2b-it-Q4_K_M.gguf",
+            categories = roots,
+            subcategories = defaultSubcategories,
+        )
+        assertTrue(prompt.startsWith("<|turn>system\n"))
+        assertTrue(prompt.contains("<|turn>user\n前天买菜50<turn|>"))
+        assertTrue(prompt.endsWith("<|turn>model\n<|channel>thought\n<channel|>"))
+        assertFalse(prompt.contains("<|im_start|>"))
+        assertFalse(prompt.contains("<s>"))
+        assertTrue(prompt.contains("前天=2026-12-23"))
+        assertTrue(prompt.contains("上周："))
+        assertTrue(PromptBudget.fitsContext(prompt))
+    }
+
+    @Test
+    fun buildSystemPromptHasNoChatControlTokens() {
+        val sys = BookkeepingPrompt.buildSystemPrompt(
+            dateTable = table,
+            categories = roots,
+            subcategories = defaultSubcategories,
+            usageObjects = listOf("女儿"),
+        )
+        assertFalse(sys.contains("<s>"))
+        assertFalse(sys.contains("<|im_start|>"))
+        assertFalse(sys.contains("<think>"))
+        assertFalse(sys.contains("<|turn>"))
+        assertTrue(sys.contains("usageObject"))
+        assertTrue(sys.contains("前天=2026-12-23"))
+    }
+
     private fun productionPrompt(
         userText: String,
         usageObjects: List<String> = listOf("自己"),

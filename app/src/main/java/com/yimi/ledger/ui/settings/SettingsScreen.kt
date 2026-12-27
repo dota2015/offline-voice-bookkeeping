@@ -191,9 +191,41 @@ fun SettingsScreen(
                 YimiTextField(cloudKey, { cloudKey = it }, "sk-...", password = true)
                 Text("模型名称", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
                 YimiTextField(cloudModel, { cloudModel = it }, "例如 gpt-4o-mini")
-                YimiButton("保存云端配置", onClick = {
-                    scope.launch { app.container.settings.updateCloudLlm(CloudLlmConfig(cloudUrl.trim(), cloudKey.trim(), cloudModel.trim())); message = "云端模型配置已保存" }
-                }, modifier = Modifier.padding(top = 10.dp), filled = false)
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    YimiButton(
+                        label = "保存云端配置",
+                        onClick = {
+                            scope.launch {
+                                app.container.settings.updateCloudLlm(CloudLlmConfig(cloudUrl.trim(), cloudKey.trim(), cloudModel.trim()))
+                                message = "云端模型配置已保存"
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        filled = false,
+                    )
+                    YimiButton(
+                        label = "测试解析",
+                        onClick = {
+                            scope.launch {
+                                val cfg = CloudLlmConfig(cloudUrl.trim(), cloudKey.trim(), cloudModel.trim())
+                                app.container.settings.updateCloudLlm(cfg)
+                                message = "正在测试云端模型…"
+                                val outcome = app.container.pipeline.parse("今天吃饭35。")
+                                message = if (outcome.items.isNotEmpty()) {
+                                    val first = outcome.items.first()
+                                    "云端测试成功（${outcome.inferMs ?: 0} ms）：${first.category}/${first.detailCategory} ¥${first.amount}"
+                                } else {
+                                    com.yimi.ledger.nlp.ParseFailure.message(outcome.fallbackReason, outcome.detail)
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        filled = true,
+                    )
+                }
             }
         }
 

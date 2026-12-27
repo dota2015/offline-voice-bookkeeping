@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity() {
                 }
                 val init by container.modelManager.initState.collectAsState()
                 val modelStates by container.modelManager.states.collectAsState()
+                val appSettings by container.settings.settings.collectAsState(initial = com.yimi.ledger.data.AppSettings())
                 val accounts by container.books.observeAccounts().collectAsState(initial = emptyList())
                 val categoryRows by container.books.observeCategories().collectAsState(initial = emptyList())
                 val usageObjects by container.books.observeUsageObjects().collectAsState(initial = emptyList())
@@ -123,7 +124,8 @@ class MainActivity : ComponentActivity() {
                     voiceViewModel.endAttachmentPick()
                 }
                 val asrReady = modelStates.find { it.spec.id == com.yimi.ledger.models.ModelCatalog.ASR.id }?.installed == true
-                val llmReady = modelStates.any { it.spec.relativeDir == "models/llm" && it.installed }
+                val llmReady = appSettings.isCloudReady ||
+                    modelStates.any { it.spec.relativeDir == "models/llm" && it.installed }
                 fun openOverlay(next: Overlay) {
                     voiceViewModel.onHostLeftPage()
                     overlay = next

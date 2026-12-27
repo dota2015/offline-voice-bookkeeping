@@ -21,16 +21,24 @@ class ModelLifecycleManager(
     private val mutex = Mutex()
     private var idleJob: Job? = null
     private var loadedAt: Long = 0L
+    private var loadedModelPath: String? = null
     var lastReleasedAt: Long = 0L
         private set
 
     val isLoaded: Boolean get() = engine.isLoaded()
+    val currentModelPath: String? get() = if (engine.isLoaded()) loadedModelPath else null
 
     suspend fun preload(modelPath: String) {
         mutex.withLock {
             cancelIdleLocked()
+            if (engine.isLoaded() && loadedModelPath != modelPath) {
+                engine.release()
+                loadedModelPath = null
+                lastReleasedAt = timeSource.now()
+            }
             if (!engine.isLoaded()) {
                 engine.load(modelPath)
+                loadedModelPath = modelPath
                 loadedAt = timeSource.now()
             }
         }
@@ -54,6 +62,7 @@ class ModelLifecycleManager(
             cancelIdleLocked()
             if (engine.isLoaded()) {
                 engine.release()
+                loadedModelPath = null
                 lastReleasedAt = timeSource.now()
             }
         }

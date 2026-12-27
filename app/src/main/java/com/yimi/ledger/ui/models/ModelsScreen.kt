@@ -98,13 +98,13 @@ fun ModelsScreen(
             enabled = !allReady && !anyDownloading && !init.running,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            scope.launch { runCatching { manager.downloadAll() } }
+            scope.launch { runCatching { manager.downloadAll(settings.selectedLlmModelId) } }
         }
         Spacer(Modifier.height(10.dp))
         YimiActionButton(
             label = if (selfTesting) "自检中…" else "自检 / 测试解析",
             filled = false,
-            enabled = !selfTesting && manager.llmReady(),
+            enabled = !selfTesting && (manager.llmReady() || settings.isCloudReady),
             modifier = Modifier.fillMaxWidth(),
         ) {
             app.container.selfTest.start()
@@ -141,11 +141,23 @@ fun ModelsScreen(
                 initRunning = init.running,
                 selected = state.spec.id == settings.selectedLlmModelId,
                 onSelect = if (state.spec.relativeDir == "models/llm") {
-                    { scope.launch { app.container.settings.setSelectedLlmModel(state.spec.id) } }
+                    {
+                        scope.launch {
+                            app.container.settings.setSelectedLlmModel(state.spec.id)
+                            app.container.lifecycle.releaseNow()
+                        }
+                    }
                 } else null,
                 onDownload = { scope.launch { runCatching { manager.download(state.spec) } } },
                 onPause = { manager.pause() },
-                onDelete = { manager.delete(state.spec) },
+                onDelete = {
+                    scope.launch {
+                        if (state.spec.relativeDir == "models/llm") {
+                            app.container.lifecycle.releaseNow()
+                        }
+                        manager.delete(state.spec)
+                    }
+                },
                 onReextract = { scope.launch { runCatching { manager.ensureBundledExtracted(force = true) } } },
             )
         }
