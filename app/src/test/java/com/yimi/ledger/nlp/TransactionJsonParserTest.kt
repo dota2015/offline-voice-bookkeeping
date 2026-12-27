@@ -127,7 +127,30 @@ class TransactionJsonParserTest {
             today,
             sourceText = "儿子买玩具30。",
         )
-        assertEquals("自己", items[0].subcategory)
+        assertEquals("儿子", items[0].subcategory)
+    }
+
+    @Test
+    fun recoversUsageObjectFromModelNoteAndRemovesItFromNote() {
+        val items = parser.parse(
+            raw = """[{"amount":36,"type":"expense","category":"购物","date":"2026-12-26","note":"女儿买玩具","subcategory":"","detailCategory":"玩具模型"}]""",
+            today = today,
+            sourceText = "女儿买玩具36",
+            usageObjects = listOf("自己", "女儿"),
+        )
+        assertEquals("女儿", items[0].subcategory)
+        assertEquals("买玩具", items[0].note)
+    }
+
+    @Test
+    fun extractsCommonPersonObjectWhenNotMaintained() {
+        val items = parser.parse(
+            raw = """[{"amount":50,"type":"expense","category":"购物","date":"2026-12-26","note":"给小孩买书","subcategory":"","detailCategory":"图书文具"}]""",
+            today = today,
+            sourceText = "给小孩买书50",
+        )
+        assertEquals("小孩", items[0].subcategory)
+        assertEquals("买书", items[0].note)
     }
 
     @Test
