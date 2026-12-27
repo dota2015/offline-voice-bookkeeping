@@ -62,17 +62,17 @@ jobs:
       - name: Prepare unit-test screenshot directory
         run: mkdir -p /opt/cursor/artifacts
 
-      - name: Test and assemble debug APK
-        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --stacktrace
+      - name: Test and assemble release APK
+        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease --stacktrace
 
       - name: Verify real llama.cpp is packaged
         run: |
-          APK="app/build/outputs/apk/debug/app-debug.apk"
+          APK="app/build/outputs/apk/release/app-release.apk"
           test -f "$APK"
           unzip -l "$APK" | grep -E "lib/.*/libyimi_llama.so"
           python3 - << 'PY'
           import zipfile
-          apk = "app/build/outputs/apk/debug/app-debug.apk"
+          apk = "app/build/outputs/apk/release/app-release.apk"
           with zipfile.ZipFile(apk) as zf:
               info = zf.getinfo("lib/arm64-v8a/libyimi_llama.so")
               data = zf.read(info)
@@ -114,8 +114,8 @@ jobs:
         run: |
           mkdir -p dist
           LABEL="${{ steps.meta.outputs.label }}"
-          OUT="dist/offline-voice-bookkeeping-${LABEL}-debug.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "$OUT"
+          OUT="dist/offline-voice-bookkeeping-${LABEL}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$OUT"
           sha256sum "$OUT" | awk '{print $1 "  " $2}' > "${OUT}.sha256"
           ls -lh dist
           cat "${OUT}.sha256"
@@ -123,7 +123,7 @@ jobs:
       - name: Upload Actions artifact
         uses: actions/upload-artifact@v4
         with:
-          name: offline-voice-bookkeeping-${{ steps.meta.outputs.label }}-debug
+          name: offline-voice-bookkeeping-${{ steps.meta.outputs.label }}
           path: |
             dist/*.apk
             dist/*.sha256
@@ -141,7 +141,7 @@ jobs:
           body: |
             ## 霞姐记账 ${{ steps.meta.outputs.label }}
 
-            这是可直接安装的 **Debug 瘦身 APK**，已内置真实 llama.cpp 推理引擎，不含约 1.8GB 端侧模型权重。可从 v1.0.9 直接覆盖安装，已下载模型会保留。
+            这是可直接安装的 **Release 瘦身 APK**，已内置真实 llama.cpp 推理引擎，不含约 1.8GB 端侧模型权重。可从 v1.0.11 直接覆盖安装，已下载模型会保留。
 
             ### 本版修复
             - 修复新增“使用对象”和全量二级分类后提示词超出 `n_ctx=1024` 导致「生成超过上下文长度」解析失败的问题：运行时上下文提升至 `n_ctx=4096` 并补充原生生成余量检查（已下载模型无需重下）。
@@ -151,7 +151,7 @@ jobs:
             - 过滤模型复制提示词示例产生的幽灵账单，金额必须能在用户原话中找到，并支持中文金额和多笔金额校验。
 
             ### 安装后怎么用
-            1. 下载下方 `offline-voice-bookkeeping-${{ steps.meta.outputs.label }}-debug.apk` 并安装。
+            1. 下载下方 `offline-voice-bookkeeping-${{ steps.meta.outputs.label }}.apk` 并安装。
             2. 打开「设置 → 端侧 AI 模型」，从魔搭社区（ModelScope）在线下载 SenseVoice-Small INT8 与 MiniCPM5-2B Q4_K_M，支持断点续传。
             3. 模型就绪后，语音识别、语义解析和账本都在手机本地完成，记账过程 100% 离线。
 
