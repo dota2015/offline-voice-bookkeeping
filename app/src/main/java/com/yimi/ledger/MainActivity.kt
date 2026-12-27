@@ -89,10 +89,11 @@ class MainActivity : ComponentActivity() {
             YimiTheme {
                 var tab by remember { mutableStateOf(Tab.HOME) }
                 var overlay by remember { mutableStateOf<Overlay?>(null) }
+                var diagnosticsFrom by remember { mutableStateOf<Overlay?>(null) }
                 val voice by voiceViewModel.state.collectAsState()
                 BackHandler(enabled = overlay != null || voice.phase == VoicePhase.CONFIRM) {
                     when {
-                        overlay == Overlay.DIAGNOSTICS -> overlay = Overlay.MODELS
+                        overlay == Overlay.DIAGNOSTICS -> overlay = diagnosticsFrom
                         overlay != null -> overlay = null
                         else -> voiceViewModel.dismissConfirm()
                     }
@@ -198,10 +199,10 @@ class MainActivity : ComponentActivity() {
                                 onBack = {
                                     overlay = null
                                 },
-                                onOpenDiagnostics = { overlay = Overlay.DIAGNOSTICS },
+                                onOpenDiagnostics = { diagnosticsFrom = Overlay.MODELS; overlay = Overlay.DIAGNOSTICS },
                             )
                             Overlay.DIAGNOSTICS -> com.yimi.ledger.ui.diag.DiagnosticsScreen(
-                                onBack = { overlay = Overlay.MODELS },
+                                onBack = { overlay = diagnosticsFrom },
                             )
                             Overlay.BUDGET -> BudgetScreen(onBack = { overlay = null })
                             Overlay.CATEGORY -> CategoryScreen(onBack = { overlay = null })
@@ -228,7 +229,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenRecurring = { openOverlay(Overlay.RECURRING) },
                                     onOpenCurrency = { openOverlay(Overlay.CURRENCY) },
                                     onOpenUsageObjects = { openOverlay(Overlay.USAGE_OBJECTS) },
-                                    onOpenDiagnostics = { openOverlay(Overlay.DIAGNOSTICS) },
+                                    onOpenDiagnostics = { diagnosticsFrom = null; openOverlay(Overlay.DIAGNOSTICS) },
                                 )
                             }
                         }

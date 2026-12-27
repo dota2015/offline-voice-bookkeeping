@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,10 @@ import com.yimi.ledger.ui.theme.Bg
 import com.yimi.ledger.ui.theme.FillMuted
 import com.yimi.ledger.ui.theme.Ink
 import com.yimi.ledger.ui.theme.InkSecondary
+import com.yimi.ledger.ui.theme.YimiSubPageHeader
+import com.yimi.ledger.ui.theme.YimiButton
+import com.yimi.ledger.ui.theme.SurfaceWhite
+import com.yimi.ledger.ui.theme.Hairline
 import java.io.File
 
 @Composable
@@ -53,18 +58,7 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
             .background(Bg)
             .padding(16.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "‹ 返回",
-                color = Ink,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onBack)
-                    .padding(end = 12.dp, top = 4.dp, bottom = 4.dp),
-            )
-            Text("诊断日志", fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Ink)
-        }
+        YimiSubPageHeader("诊断日志", onBack)
         Text(
             "日志只保存在本机，不会上传。可复制或分享给自己排查。",
             color = InkSecondary,
@@ -97,6 +91,10 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
             fontFamily = FontFamily.Monospace,
             modifier = Modifier
                 .weight(1f)
+                .clip(RoundedCornerShape(16.dp))
+                .background(SurfaceWhite)
+                .border(1.dp, Hairline, RoundedCornerShape(16.dp))
+                .padding(12.dp)
                 .verticalScroll(rememberScrollState()),
         )
     }

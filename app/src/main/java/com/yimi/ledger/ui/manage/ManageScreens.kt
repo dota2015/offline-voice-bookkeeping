@@ -13,6 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +49,13 @@ import com.yimi.ledger.ui.theme.Hairline
 import com.yimi.ledger.ui.theme.Ink
 import com.yimi.ledger.ui.theme.InkSecondary
 import com.yimi.ledger.ui.theme.YimiCard
+import com.yimi.ledger.ui.theme.YimiSubPageScaffold
+import com.yimi.ledger.ui.theme.YimiButton
+import com.yimi.ledger.ui.theme.YimiTextField
+import com.yimi.ledger.ui.theme.CategoryBadge
+import com.yimi.ledger.ui.theme.StatusPill
+import com.yimi.ledger.ui.theme.SegmentedToggle
+import com.yimi.ledger.ui.theme.MoneyText
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -56,19 +68,22 @@ fun BudgetScreen(onBack: () -> Unit) {
     val settings by app.container.settings.settings.collectAsState(initial = com.yimi.ledger.data.AppSettings())
     val month = YearMonth.now().toString()
     val budgets by app.container.books.observeBudgets(settings.currentLedgerId, month).collectAsState(initial = emptyList())
-    var total by remember { mutableStateOf(budgets.find { it.category.isNullOrBlank() }?.amount?.toString() ?: "3000") }
+    var total by remember(budgets) { mutableStateOf(budgets.find { it.category.isNullOrBlank() }?.amount?.toString() ?: "3000") }
+    var message by remember { mutableStateOf("") }
     ManageScaffold("预算", onBack) {
         Text("当前账本月度总预算", color = InkSecondary)
         ManageField(total, { total = it }, "例如 3000")
         ActionLabel("保存总预算") {
-            scope.launch { total.toDoubleOrNull()?.let { app.container.books.setBudget(settings.currentLedgerId, month, it) } }
+            scope.launch { total.toDoubleOrNull()?.let { app.container.books.setBudget(settings.currentLedgerId, month, it); message = "总预算已保存" } }
         }
+        if (message.isNotBlank()) Text(message, color = com.yimi.ledger.ui.theme.ReadyGreen, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(16.dp))
         Categories.EXPENSE.forEach { category ->
-            var value by remember(category) { mutableStateOf(budgets.find { it.category == category }?.amount?.toString() ?: "") }
+            var value by remember(category, budgets) { mutableStateOf(budgets.find { it.category == category }?.amount?.toString() ?: "") }
             YimiCard(modifier = Modifier.padding(top = 8.dp), radius = 14.dp) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text(category, modifier = Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold)
+                    CategoryBadge(category, size = 32.dp)
+                    Text(Categories.displayName(category), modifier = Modifier.weight(1f).padding(start = 8.dp), color = Ink, fontWeight = FontWeight.SemiBold)
                     ManageField(value, { value = it }, "不限", Modifier.weight(1f))
                     ActionLabel("保存") {
                     scope.launch { value.toDoubleOrNull()?.let { app.container.books.setBudget(settings.currentLedgerId, month, it, category) } }
@@ -89,17 +104,21 @@ fun CategoryScreen(onBack: () -> Unit) {
     var newType by remember { mutableStateOf(Categories.TYPE_EXPENSE) }
     var parentForAdd by remember { mutableStateOf<CategoryEntity?>(null) }
     var expanded by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var selectedType by remember { mutableStateOf(Categories.TYPE_EXPENSE) }
     ManageScaffold("分类", onBack) {
+        SegmentedToggle("支出分类", "收入分类", selectedType == Categories.TYPE_EXPENSE, { selectedType = Categories.TYPE_EXPENSE }, { selectedType = Categories.TYPE_INCOME })
         ActionLabel("+ 新增分类") {
             newName = ""
             newType = Categories.TYPE_EXPENSE
             parentForAdd = null
             addOpen = true
         }
-        cats.filter { it.parentId == null }.forEach { cat ->
+        cats.filter { it.parentId == null && it.type == selectedType }.forEach { cat ->
             YimiCard(modifier = Modifier.padding(top = 8.dp), radius = 14.dp) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text(Categories.displayName(cat.name), modifier = Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold)
+                    CategoryBadge(cat.name, size = 34.dp)
+                    Text(Categories.displayName(cat.name, cat.type), modifier = Modifier.weight(1f).padding(start = 8.dp), color = Ink, fontWeight = FontWeight.SemiBold)
+                    StatusPill(if (cat.builtin) "内置" else "自定义", cat.builtin)
                     Text(if (cat.type == "income") "收入" else "支出", color = if (cat.type == "income") com.yimi.ledger.ui.theme.IncomeGreen else ExpenseRed, fontSize = 12.sp)
                     Text(
                         if (cat.id in expanded) "收起" else "二级",
@@ -107,9 +126,9 @@ fun CategoryScreen(onBack: () -> Unit) {
                         fontSize = 12.sp,
                         modifier = Modifier.clickable { expanded = if (cat.id in expanded) expanded - cat.id else expanded + cat.id }.padding(horizontal = 8.dp),
                     )
-                    Text("↑", modifier = Modifier.clickable { scope.launch { app.container.books.moveCategory(cat.id, -1) } }.padding(horizontal = 8.dp), color = InkSecondary)
-                    Text("↓", modifier = Modifier.clickable { scope.launch { app.container.books.moveCategory(cat.id, 1) } }.padding(horizontal = 8.dp), color = InkSecondary)
-                    if (!cat.builtin) Text("删除", color = ExpenseRed, modifier = Modifier.clickable { scope.launch { app.container.books.deleteCategory(cat.id) } })
+                    Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = "上移", tint = InkSecondary, modifier = Modifier.clickable { scope.launch { app.container.books.moveCategory(cat.id, -1) } }.padding(4.dp))
+                    Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "下移", tint = InkSecondary, modifier = Modifier.clickable { scope.launch { app.container.books.moveCategory(cat.id, 1) } }.padding(4.dp))
+                    if (!cat.builtin) Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除", tint = ExpenseRed, modifier = Modifier.clickable { scope.launch { app.container.books.deleteCategory(cat.id) } }.padding(4.dp))
                 }
                 if (cat.id in expanded) {
                     val children = cats.filter { it.parentId == cat.id }
@@ -128,7 +147,7 @@ fun CategoryScreen(onBack: () -> Unit) {
                         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Text(child.name, modifier = Modifier.weight(1f), color = InkSecondary, fontSize = 13.sp)
                             if (!child.builtin) {
-                                Text("删除", color = ExpenseRed, fontSize = 12.sp, modifier = Modifier.clickable { scope.launch { app.container.books.deleteCategory(child.id) } })
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除", tint = ExpenseRed, modifier = Modifier.clickable { scope.launch { app.container.books.deleteCategory(child.id) } }.padding(4.dp))
                             }
                         }
                     }
@@ -174,6 +193,7 @@ fun CategoryScreen(onBack: () -> Unit) {
                 ) { Text("保存", color = Ink) }
             },
             dismissButton = { TextButton(onClick = { addOpen = false }) { Text("取消", color = InkSecondary) } },
+            containerColor = com.yimi.ledger.ui.theme.SurfaceWhite,
         )
     }
 }
@@ -184,50 +204,54 @@ fun RecurringScreen(onBack: () -> Unit) {
     val settings by app.container.settings.settings.collectAsState(initial = com.yimi.ledger.data.AppSettings())
     val rules by app.container.books.observeRecurring(settings.currentLedgerId).collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
+    var addKind by remember { mutableStateOf(RecurringKind.RECURRING) }
+    var addOpen by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var periods by remember { mutableStateOf("12") }
     ManageScaffold("周期与分期", onBack) {
-        ActionLabel("+ 新增每月房租") {
-            scope.launch {
-                app.container.books.saveRule(
-                    RecurringRuleEntity(
-                        ledgerId = settings.currentLedgerId,
-                        kind = RecurringKind.RECURRING,
-                        type = Categories.TYPE_EXPENSE,
-                        amount = 3500.0,
-                        category = "居住",
-                        note = "房租",
-                        frequency = RecurringFrequency.MONTHLY,
-                        dayOfMonth = 1,
-                        nextDate = LocalDate.now().withDayOfMonth(1).toString(),
-                    ),
-                )
-            }
-        }
-        ActionLabel("+ 新增 12 期分期", modifier = Modifier.padding(top = 8.dp)) {
-            scope.launch {
-                app.container.books.saveRule(
-                    RecurringRuleEntity(
-                        ledgerId = settings.currentLedgerId,
-                        kind = RecurringKind.INSTALLMENT,
-                        type = Categories.TYPE_EXPENSE,
-                        amount = 500.0,
-                        category = "购物",
-                        note = "分期",
-                        frequency = RecurringFrequency.MONTHLY,
-                        totalAmount = 6000.0,
-                        totalPeriods = 12,
-                        installmentAmount = 500.0,
-                        nextDate = LocalDate.now().toString(),
-                    ),
-                )
+        YimiCard(radius = 16.dp) {
+            Text("还没有周期账单？", color = Ink, fontWeight = FontWeight.SemiBold)
+            Text("把固定支出或分期付款集中管理，到期后提醒你确认。", color = InkSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                ActionLabel("+ 周期账单") { addKind = RecurringKind.RECURRING; addOpen = true }
+                ActionLabel("+ 分期付款") { addKind = RecurringKind.INSTALLMENT; addOpen = true }
             }
         }
         rules.forEach { rule ->
             YimiCard(modifier = Modifier.padding(top = 10.dp)) {
-                Text("${rule.note.ifBlank { rule.category }} · ${rule.amount}", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("${rule.kind} / ${rule.frequency} / 下次 ${rule.nextDate}", color = InkSecondary, fontSize = 12.sp)
+                Text(rule.note.ifBlank { rule.category }, color = Ink, fontWeight = FontWeight.SemiBold)
+                MoneyText(rule.amount, color = ExpenseRed, modifier = Modifier.padding(top = 3.dp))
+                Text("${if (rule.kind == RecurringKind.RECURRING) "周期账单" else "分期付款"} · 每月 · 下次 ${rule.nextDate}", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
                 Text("删除", color = ExpenseRed, modifier = Modifier.clickable { scope.launch { app.container.books.deleteRule(rule.id) } })
             }
         }
+    }
+    if (addOpen) {
+        AlertDialog(
+            onDismissRequest = { addOpen = false },
+            title = { Text(if (addKind == RecurringKind.RECURRING) "新增周期账单" else "新增分期付款", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    YimiTextField(note, { note = it }, "名称，例如房租")
+                    YimiTextField(amount, { amount = it }, "金额", keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal, prefix = "¥")
+                    if (addKind == RecurringKind.INSTALLMENT) YimiTextField(periods, { periods = it }, "期数", keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = note.isNotBlank() && amount.toDoubleOrNull() != null, onClick = {
+                    scope.launch {
+                        val value = amount.toDoubleOrNull() ?: return@launch
+                        app.container.books.saveRule(RecurringRuleEntity(ledgerId = settings.currentLedgerId, kind = addKind, type = Categories.TYPE_EXPENSE, amount = if (addKind == RecurringKind.INSTALLMENT) value / (periods.toIntOrNull() ?: 1) else value, category = "其他", note = note.trim(), frequency = RecurringFrequency.MONTHLY, totalAmount = if (addKind == RecurringKind.INSTALLMENT) value else null, totalPeriods = if (addKind == RecurringKind.INSTALLMENT) periods.toIntOrNull() else null, installmentAmount = if (addKind == RecurringKind.INSTALLMENT) value / (periods.toIntOrNull() ?: 1) else null, nextDate = LocalDate.now().toString()))
+                        addOpen = false
+                        note = ""
+                        amount = ""
+                    }
+                }) { Text("保存", color = Ink) }
+            },
+            dismissButton = { TextButton(onClick = { addOpen = false }) { Text("取消", color = InkSecondary) } },
+            containerColor = com.yimi.ledger.ui.theme.SurfaceWhite,
+        )
     }
 }
 
@@ -236,6 +260,7 @@ fun CurrencyScreen(onBack: () -> Unit) {
     val app = LocalContext.current.applicationContext as LedgerApp
     val rates by app.container.books.observeRates().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
+    var message by remember { mutableStateOf("") }
     ManageScaffold("汇率", onBack) {
         Text("本地离线汇率，可手动修改。1 外币 = ? 人民币", color = InkSecondary)
         rates.forEach { rate ->
@@ -245,11 +270,12 @@ fun CurrencyScreen(onBack: () -> Unit) {
                     Text("${rate.code} ${rate.name}", modifier = Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold)
                     ManageField(value, { value = it }, "汇率", Modifier.weight(1f))
                     ActionLabel("保存") {
-                    scope.launch { value.toDoubleOrNull()?.let { app.container.books.updateRate(rate.code, it) } }
+                    scope.launch { value.toDoubleOrNull()?.let { app.container.books.updateRate(rate.code, it); message = "汇率已保存" } }
                     }
                 }
             }
         }
+        if (message.isNotBlank()) Text(message, color = com.yimi.ledger.ui.theme.ReadyGreen, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
@@ -313,6 +339,7 @@ fun UsageObjectScreen(onBack: () -> Unit) {
                 ) { Text("保存", color = Ink) }
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("取消", color = InkSecondary) } },
+            containerColor = com.yimi.ledger.ui.theme.SurfaceWhite,
         )
     }
 }
@@ -341,13 +368,7 @@ fun LedgerManageScreen(onBack: () -> Unit) {
 
 @Composable
 private fun ManageScaffold(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("‹ 返回", color = InkSecondary, modifier = Modifier.clickable(onClick = onBack).padding(bottom = 8.dp))
-        Text(title, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Ink)
-        Spacer(Modifier.height(12.dp))
-        content()
-        Spacer(Modifier.height(40.dp))
-    }
+    YimiSubPageScaffold(title, onBack, content = content)
 }
 
 @Composable
@@ -357,31 +378,10 @@ private fun ManageField(
     placeholder: String,
     modifier: Modifier = Modifier,
 ) {
-    androidx.compose.foundation.text.BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
-        modifier = modifier
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-            .background(FillMuted)
-            .border(1.dp, Hairline, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-        decorationBox = { inner ->
-            if (value.isBlank()) Text(placeholder, color = InkSecondary, fontSize = 13.sp)
-            inner()
-        },
-    )
+    YimiTextField(value, onValueChange, placeholder, modifier)
 }
 
 @Composable
 private fun ActionLabel(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Text(
-        label,
-        color = ExpenseRed,
-        fontWeight = FontWeight.SemiBold,
-        modifier = modifier
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-    )
+    YimiButton(label, onClick, modifier = modifier, filled = false)
 }

@@ -42,6 +42,9 @@ import com.yimi.ledger.ui.theme.Ink
 import com.yimi.ledger.ui.theme.InkSecondary
 import com.yimi.ledger.ui.theme.StatusPill
 import com.yimi.ledger.ui.theme.SurfaceWhite
+import com.yimi.ledger.ui.theme.YimiSubPageHeader
+import com.yimi.ledger.ui.theme.YimiButton
+import com.yimi.ledger.ui.theme.YimiSubPageScaffold
 import kotlinx.coroutines.launch
 
 @Composable
@@ -64,27 +67,7 @@ fun ModelsScreen(
     val anyDownloading = states.any { it.downloading }
     val allReady = states.firstOrNull { it.spec.id == ModelCatalog.ASR.id }?.installed == true &&
         states.any { it.spec.relativeDir == "models/llm" && it.installed }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(Bg)
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) {
-                Text(
-                    "‹ 返回",
-                    color = Ink,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onBack)
-                        .padding(end = 12.dp, top = 4.dp, bottom = 4.dp),
-                )
-            }
-            Text("端侧 AI 模型", fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Ink)
-        }
+    YimiSubPageScaffold("端侧 AI 模型", onBack ?: {}) {
         Text(
             if (manager.bundledPresent()) {
                 "当前安装包已内置权重。首次启动会解压到本地；也可改为在线下载或自定义替换。"
@@ -255,15 +238,5 @@ private fun YimiActionButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    Text(
-        label,
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (!enabled) FillMuted else if (filled) Ink else FillMuted)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        color = if (!enabled) InkSecondary else if (filled) Color.White else Ink,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
-    )
+    YimiButton(label, onClick, modifier, filled, enabled)
 }

@@ -19,6 +19,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
@@ -63,6 +66,9 @@ import com.yimi.ledger.ui.theme.InkTertiary
 import com.yimi.ledger.ui.theme.StatusPill
 import com.yimi.ledger.ui.theme.SurfaceWhite
 import com.yimi.ledger.ui.theme.YimiSwitch
+import com.yimi.ledger.ui.theme.YimiSectionHeader
+import com.yimi.ledger.ui.theme.YimiBanner
+import com.yimi.ledger.ui.theme.YimiTextField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -130,7 +136,8 @@ fun SettingsScreen(
             .padding(top = 16.dp, bottom = 28.dp),
     ) {
         Text("设置", fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Ink)
-        SectionLabel("端侧 AI 模型")
+        YimiBanner(message, Modifier.padding(top = 10.dp))
+        YimiSectionHeader("端侧 AI 模型")
         GroupCard {
             SettingsRow(
                 title = "当前模型",
@@ -148,7 +155,7 @@ fun SettingsScreen(
             HairlineDivider()
             SettingsRow(
                 title = "自检 / 测试解析",
-                subtitle = "加载 MiniCPM5-2B，解析「今天吃饭35。」并显示耗时",
+                subtitle = "加载 ${selectedModel?.spec?.displayName ?: "当前模型"}，解析「今天吃饭35。」并显示耗时",
                 showChevron = true,
                 onClick = onOpenModels,
             )
@@ -161,7 +168,7 @@ fun SettingsScreen(
             )
         }
 
-        SectionLabel("账本与分类")
+        YimiSectionHeader("账本与分类")
         GroupCard {
             SettingsRow(title = "自定义分类", showChevron = true, onClick = onOpenCategories)
             HairlineDivider()
@@ -179,7 +186,7 @@ fun SettingsScreen(
             SettingsRow(title = "多币种汇率", showChevron = true, onClick = onOpenCurrency)
         }
 
-        SectionLabel("数据与备份")
+        YimiSectionHeader("数据与备份")
         GroupCard {
             SettingsRow(
                 title = "导出完整 JSON 备份",
@@ -239,7 +246,7 @@ fun SettingsScreen(
             )
         }
 
-        SectionLabel("快捷记账")
+        YimiSectionHeader("快捷记账")
         GroupCard {
             SettingsRow(
                 title = "支付通知识别（微信 / 支付宝）",
@@ -262,9 +269,6 @@ fun SettingsScreen(
                 },
             )
         }
-        if (message.isNotBlank()) {
-            Text(message, color = InkSecondary, modifier = Modifier.padding(top = 12.dp))
-        }
     }
 
     if (webDavOpen) {
@@ -275,7 +279,7 @@ fun SettingsScreen(
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             tonalElevation = 0.dp,
         ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
                 Text("WebDAV 备份", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Ink)
                 Text("数据仍以本地账本为准。", color = InkSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
                 SheetField("服务器 URL", url, { url = it }, placeholder = "https://dav.jianguoyun.com/dav/")
@@ -326,22 +330,6 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text,
-        color = InkSecondary,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(com.yimi.ledger.ui.theme.FillMuted)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .padding(top = 12.dp, bottom = 4.dp),
-    )
-}
-
-@Composable
 private fun GroupCard(content: @Composable () -> Unit) {
     Column(
         Modifier
@@ -378,7 +366,7 @@ private fun SettingsRow(
         }
         trailing?.invoke()
         if (showChevron) {
-            Text("›", color = InkSecondary, fontSize = 20.sp, modifier = Modifier.padding(start = 6.dp))
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = "进入", tint = InkSecondary, modifier = Modifier.padding(start = 6.dp))
         }
     }
 }
@@ -397,23 +385,7 @@ private fun SheetField(
     password: Boolean = false,
 ) {
     Text(label, color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
-        cursorBrush = SolidColor(Ink),
-        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-        textStyle = TextStyle(color = Ink, fontSize = 15.sp, fontFamily = CjkSans),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(FillMuted)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        decorationBox = { inner ->
-            if (value.isBlank() && placeholder.isNotBlank()) Text(placeholder, color = InkTertiary, fontSize = 14.sp)
-            inner()
-        },
-    )
+    YimiTextField(value, onValueChange, placeholder, Modifier.fillMaxWidth(), password = password)
 }
 
 @Composable

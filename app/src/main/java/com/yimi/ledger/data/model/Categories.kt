@@ -68,6 +68,11 @@ object Categories {
 
     fun displayName(category: String): String = DISPLAY_NAMES[category] ?: category
 
+    fun displayName(category: String, type: String?): String {
+        if (type == TYPE_INCOME && category == "其他") return "其他收入"
+        return displayName(category)
+    }
+
     fun subcategoriesFor(category: String): List<String> = SUBCATEGORIES[category].orEmpty()
 
     fun guessSubcategory(category: String, text: String): String? =

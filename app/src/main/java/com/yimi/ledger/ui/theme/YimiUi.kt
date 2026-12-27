@@ -7,16 +7,30 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +63,114 @@ fun YimiCard(
             .padding(16.dp),
     ) {
         content()
+    }
+}
+
+@Composable
+fun YimiSubPageHeader(
+    title: String,
+    onBack: () -> Unit,
+    subtitle: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = if (subtitle.isNullOrBlank()) 16.dp else 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).border(1.dp, Hairline, CircleShape)
+                .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = "返回", tint = Ink)
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(title, color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            if (!subtitle.isNullOrBlank()) Text(subtitle, color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+        trailing?.invoke()
+    }
+}
+
+@Composable
+fun YimiSubPageScaffold(
+    title: String,
+    onBack: () -> Unit,
+    subtitle: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().background(Bg).verticalScroll(rememberScrollState()).padding(16.dp),
+    ) {
+        YimiSubPageHeader(title, onBack, subtitle, trailing)
+        content()
+        Spacer(Modifier.height(32.dp))
+    }
+}
+
+@Composable
+fun YimiSectionHeader(text: String, modifier: Modifier = Modifier) {
+    Text(text, color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = modifier.padding(top = 16.dp, bottom = 7.dp))
+}
+
+@Composable
+fun YimiButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    filled: Boolean = true,
+    enabled: Boolean = true,
+) {
+    Text(
+        label,
+        modifier = modifier.clip(RoundedCornerShape(12.dp))
+            .background(if (filled) Ink else FillMuted)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        color = if (filled) Color.White else Ink,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+    )
+}
+
+@Composable
+fun YimiTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String = "",
+    modifier: Modifier = Modifier,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    prefix: String? = null,
+    password: Boolean = false,
+) {
+    Row(
+        modifier.clip(RoundedCornerShape(12.dp)).background(FillMuted).border(1.dp, Hairline, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (!prefix.isNullOrBlank()) {
+            Text(prefix, color = Ink, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 6.dp))
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+            textStyle = TextStyle(color = Ink, fontSize = 15.sp, fontFamily = CjkSans),
+            modifier = Modifier.weight(1f),
+            decorationBox = { inner ->
+                if (value.isBlank() && placeholder.isNotBlank()) Text(placeholder, color = InkTertiary, fontSize = 14.sp)
+                inner()
+            },
+        )
+    }
+}
+
+@Composable
+fun YimiBanner(message: String, modifier: Modifier = Modifier) {
+    if (message.isNotBlank()) {
+        Text(message, color = InkSecondary, fontSize = 13.sp, modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ReadyGreenBg).padding(12.dp))
     }
 }
 

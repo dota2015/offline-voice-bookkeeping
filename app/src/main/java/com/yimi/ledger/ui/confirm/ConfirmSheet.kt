@@ -18,6 +18,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +43,9 @@ import com.yimi.ledger.ui.theme.Ink
 import com.yimi.ledger.ui.theme.InkSecondary
 import com.yimi.ledger.ui.theme.InkTertiary
 import com.yimi.ledger.ui.theme.QuoteFill
+import com.yimi.ledger.ui.theme.ReadyGreen
+import com.yimi.ledger.ui.theme.ReadyGreenBg
+import com.yimi.ledger.ui.theme.IncomeGreen
 import com.yimi.ledger.ui.theme.SegmentedToggle
 import com.yimi.ledger.ui.theme.SurfaceWhite
 import com.yimi.ledger.ui.theme.TabularFigures
@@ -245,7 +252,8 @@ private fun DraftEditor(
             CategoryGrid(
                 categories = roots.ifEmpty { Categories.of(item.type) },
                 selected = item.category,
-                onSelect = { onChange(item.copy(category = it)) },
+                type = item.type,
+                onSelect = { onChange(item.copy(category = it, detailCategory = null)) },
             )
             val selectedRoot = categoryRows.firstOrNull { it.parentId == null && it.name == item.category }
             val detailCategories = categoryRows
@@ -262,7 +270,7 @@ private fun DraftEditor(
             )
             Text("使用对象", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
             val visibleUsageObjects = (listOf("自己") + usageObjects).distinct()
-            DetailCategoryGrid(
+            UsageObjectGrid(
                 categories = visibleUsageObjects,
                 selected = item.subcategory ?: "自己",
                 onSelect = { onChange(item.copy(subcategory = it)) },
@@ -314,7 +322,14 @@ private fun DraftEditor(
                 }
                 onChange(item.copy(currency = next))
             }
-            TypeChip(if (item.reimburseStatus == "pending") "待报销" else "报销", item.reimburseStatus != null) {
+            TypeChip(
+                when (item.reimburseStatus) {
+                    "pending" -> "待报销"
+                    "done" -> "已报销"
+                    else -> "报销"
+                },
+                item.reimburseStatus != null,
+            ) {
                 onChange(item.copy(reimburseStatus = if (item.reimburseStatus == null) "pending" else if (item.reimburseStatus == "pending") "done" else null))
             }
             TypeChip(if (item.attachmentPath.isNullOrBlank()) "小票" else "已附小票", !item.attachmentPath.isNullOrBlank()) {
@@ -345,20 +360,21 @@ private fun DraftEditor(
 private fun CategoryGrid(
     categories: List<String>,
     selected: String,
+    type: String,
     onSelect: (String) -> Unit,
 ) {
     Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        categories.chunked(4).forEach { row ->
+        categories.distinctBy { Categories.displayName(it, type) }.chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { cat ->
                     val active = cat == selected
                     Text(
-                        Categories.displayName(cat),
+                        Categories.displayName(cat, type),
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (active) Ink else SurfaceWhite)
-                            .border(1.dp, if (active) Ink else Hairline, RoundedCornerShape(10.dp))
+                            .background(if (active) if (type == Categories.TYPE_INCOME) IncomeGreen else ExpenseRed else SurfaceWhite)
+                            .border(1.dp, if (active) Color.Transparent else Hairline, RoundedCornerShape(10.dp))
                             .clickable { onSelect(cat) }
                             .padding(vertical = 8.dp),
                         color = if (active) Color.White else Ink,
@@ -379,8 +395,10 @@ private fun DetailCategoryGrid(
     selected: String?,
     onSelect: (String) -> Unit,
 ) {
+    var expanded by remember(categories, selected) { mutableStateOf(selected != null && categories.indexOf(selected) >= 8) }
+    val shown = if (categories.size > 8 && !expanded) categories.take(8) else categories
     Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        categories.chunked(4).forEach { row ->
+        shown.chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { category ->
                     val active = category == selected
@@ -389,13 +407,50 @@ private fun DetailCategoryGrid(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(9.dp))
-                            .background(if (active) ExpenseRed else SurfaceWhite)
-                            .border(1.dp, if (active) ExpenseRed else Hairline, RoundedCornerShape(9.dp))
+                            .background(if (active) QuoteFill else SurfaceWhite)
+                            .border(1.dp, if (active) Ink else Hairline, RoundedCornerShape(9.dp))
                             .clickable { onSelect(category) }
                             .padding(vertical = 7.dp),
-                        color = if (active) Color.White else InkSecondary,
+                        color = if (active) Ink else InkSecondary,
                         fontSize = 11.sp,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        if (categories.size > 8) {
+            Text(
+                if (expanded) "收起" else "展开全部 (${categories.size})",
+                color = InkSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier.clickable { expanded = !expanded }.padding(top = 2.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun UsageObjectGrid(
+    categories: List<String>,
+    selected: String?,
+    onSelect: (String) -> Unit,
+) {
+    Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        categories.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { category ->
+                    val active = category == selected
+                    Text(
+                        category,
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(999.dp))
+                            .background(if (active) ReadyGreenBg else SurfaceWhite)
+                            .border(1.dp, if (active) ReadyGreen else Hairline, RoundedCornerShape(999.dp))
+                            .clickable { onSelect(category) }.padding(vertical = 7.dp),
+                        color = if (active) ReadyGreen else InkSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                 }
