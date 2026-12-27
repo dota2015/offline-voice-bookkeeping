@@ -38,7 +38,6 @@ class BookkeepingPromptTest {
 
         assertTrue(prompt.contains("女儿买玩具35。"))
         assertTrue(prompt.contains("常用对象：自己、儿子、女儿"))
-        assertTrue(prompt.contains("原话出现女儿就填女儿"))
         assertTrue(prompt.contains("category 必须使用下列名称："))
         assertTrue(prompt.contains("购物"))
         assertTrue(prompt.contains("童装玩具"))
@@ -46,7 +45,7 @@ class BookkeepingPromptTest {
         assertTrue(prompt.contains("打车网约车"))
         assertTrue(prompt.contains("宽带流量"))
         assertTrue(prompt.contains("聚餐请客"))
-        assertTrue(prompt.contains("允许按语义归类"))
+        assertTrue(prompt.contains("语义最匹配"))
         assertFalse(prompt.contains("二级分类：餐饮食品="))
         assertEquals("女儿买玩具35。", userTurn(prompt))
         assertFalse(systemTurn(prompt).contains("女儿买玩具35。"))

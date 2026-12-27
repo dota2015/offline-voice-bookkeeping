@@ -43,14 +43,14 @@ object BookkeepingPrompt {
             append("type 为 expense、income 或 transfer。category 必须使用下列名称：")
             append(categoryLine)
             append("。\n")
-            append("detailCategory 从对应一级分类的二级分类中选最匹配的一项，允许按语义归类，例如吃火锅可填聚餐请客、打车可填打车网约车；没有合适项则填空字符串。")
-            append("儿子、女儿、孩子、宝宝等对象购买玩具、童装或绘本时，一级分类优先使用母婴亲子，二级分类使用童装玩具。")
+            append("detailCategory 从对应一级分类的二级分类中选择语义最匹配的一项，没有合适项则填空字符串。")
+            append("分类时结合使用对象和消费语义判断，不要只按商品词机械匹配。儿童相关消费优先归入母婴亲子，家庭日常用品归入购物消费，学校培训和学习资料归入学习教育。")
             if (subcategoryLine.isNotBlank()) {
                 append("二级分类：")
                 append(subcategoryLine)
             }
             append('\n')
-            append("subcategory 必须填写用户原话中出现的使用对象原词，原话出现女儿就填女儿；没有提到对象则填空字符串。常用对象：")
+            append("subcategory 必须填写用户原话中出现的使用对象原词，没有提到对象则填空字符串。常用对象：")
             append(objectLine)
             append("。\n")
             append("今天=$today，昨天=$yesterday。date 用 YYYY-MM-DD。转账时 note 写清账户。")
