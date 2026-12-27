@@ -21,7 +21,7 @@ class CloudLlmClient(
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    suspend fun complete(prompt: String, config: CloudLlmConfig): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun complete(systemPrompt: String, userText: String, config: CloudLlmConfig): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             require(config.baseUrl.isNotBlank()) { "请填写云端模型 Base URL" }
             require(config.apiKey.isNotBlank()) { "请填写云端模型 API Key" }
@@ -36,11 +36,11 @@ class CloudLlmClient(
                 put("messages", buildJsonArray {
                     add(buildJsonObject {
                         put("role", JsonPrimitive("system"))
-                        put("content", JsonPrimitive("只输出符合要求的 JSON 数组，不要解释，不要补充用户没有说出的账单。"))
+                        put("content", JsonPrimitive(systemPrompt))
                     })
                     add(buildJsonObject {
                         put("role", JsonPrimitive("user"))
-                        put("content", JsonPrimitive(prompt))
+                        put("content", JsonPrimitive(userText))
                     })
                 })
             }

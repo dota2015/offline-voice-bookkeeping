@@ -168,8 +168,14 @@ class ParsePipeline(
         val client = cloudLlm ?: return ParseOutcome(emptyList(), text, "cloud", "cloud-unavailable", "云端模型不可用")
         val (categories, subcategories, usageObjects) = catalog
         onStage("请求云端模型")
-        val prompt = BookkeepingPrompt.build(text, DateReferenceBuilder().build(today), categories, subcategories, usageObjects)
-        val result = client.complete(prompt, settings.cloudLlm)
+        val prompt = BookkeepingPrompt.buildParts(
+            userText = text,
+            dateTable = DateReferenceBuilder().build(today),
+            categories = categories,
+            subcategories = subcategories,
+            usageObjects = usageObjects,
+        )
+        val result = client.complete(prompt.system, prompt.user, settings.cloudLlm)
         val raw = result.getOrElse {
             return ParseOutcome(emptyList(), text, "cloud", "cloud-error", it.message, rawModelOutput = null)
         }

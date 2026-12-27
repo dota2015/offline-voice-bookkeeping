@@ -2,6 +2,11 @@ package com.yimi.ledger.nlp
 
 import com.yimi.ledger.data.model.Categories
 
+data class BookkeepingPromptParts(
+    val system: String,
+    val user: String,
+)
+
 object BookkeepingPrompt {
     /**
      * MiniCPM5 ChatML prompt. Static rules stay in the system turn and the
@@ -23,7 +28,16 @@ object BookkeepingPrompt {
         categories: List<String> = Categories.EXPENSE + Categories.INCOME + "转账",
         subcategories: Map<String, List<String>> = emptyMap(),
         usageObjects: List<String> = emptyList(),
-    ): String {
+    ): String = buildParts(userText, dateTable, categories, subcategories, usageObjects).toLocalChatMl()
+
+    /** Builds provider-neutral turns for APIs that apply their own chat template. */
+    fun buildParts(
+        userText: String,
+        dateTable: DateReferenceTable,
+        categories: List<String> = Categories.EXPENSE + Categories.INCOME + "转账",
+        subcategories: Map<String, List<String>> = emptyMap(),
+        usageObjects: List<String> = emptyList(),
+    ): BookkeepingPromptParts {
         val today = dateTable.iso("今天") ?: dateTable.today.toString()
         val yesterday = dateTable.iso("昨天") ?: dateTable.today.minusDays(1).toString()
         val categoryLine = categories
@@ -56,17 +70,19 @@ object BookkeepingPrompt {
             append("今天=$today，昨天=$yesterday。date 用 YYYY-MM-DD。转账时 note 写清账户。")
         }
 
-        return buildString {
-            append("<s>")
-            append("<|im_start|>system\n")
-            append(system)
-            append("<|im_end|>\n")
-            append("<|im_start|>user\n")
-            append(userText)
-            append("<|im_end|>\n")
-            append("<|im_start|>assistant\n")
-            append("<think>\n\n</think>\n\n")
-        }
+        return BookkeepingPromptParts(system = system, user = userText)
+    }
+
+    private fun BookkeepingPromptParts.toLocalChatMl(): String = buildString {
+        append("<s>")
+        append("<|im_start|>system\n")
+        append(system)
+        append("<|im_end|>\n")
+        append("<|im_start|>user\n")
+        append(user)
+        append("<|im_end|>\n")
+        append("<|im_start|>assistant\n")
+        append("<think>\n\n</think>\n\n")
     }
 
     internal fun selectUsageObjects(usageObjects: List<String>): List<String> {

@@ -33,6 +33,18 @@ class BookkeepingPromptTest {
     }
 
     @Test
+    fun cloudPromptPartsKeepRulesAndUserTextSeparate() {
+        val parts = BookkeepingPrompt.buildParts("女儿买玩具35。", table)
+
+        assertEquals("女儿买玩具35。", parts.user)
+        assertTrue(parts.system.contains("只输出 JSON"))
+        assertTrue(parts.system.contains("category 必须使用下列名称"))
+        assertFalse(parts.system.contains("女儿买玩具35。"))
+        assertFalse(parts.system.contains("<|im_start|>"))
+        assertFalse(parts.user.contains("<|im_start|>"))
+    }
+
+    @Test
     fun productionCatalogPromptKeepsUsageObjectAndFitsContext() {
         val prompt = productionPrompt("女儿买玩具35。", usageObjects = listOf("自己", "儿子", "女儿"))
 
