@@ -60,4 +60,40 @@ class MigrationTest {
         }
         helper.close()
     }
+
+    @Test
+    fun migrateV5UsageObjectsAddsAvatarPathColumn() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase("migrate_v5_v6.db")
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name("migrate_v5_v6.db")
+                .callback(object : SupportSQLiteOpenHelper.Callback(5) {
+                    override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS usage_objects (
+                                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                name TEXT NOT NULL,
+                                sortOrder INTEGER NOT NULL,
+                                createdAt INTEGER NOT NULL
+                            )
+                            """.trimIndent(),
+                        )
+                    }
+                    override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build(),
+        )
+        helper.writableDatabase.execSQL(
+            "INSERT INTO usage_objects (name, sortOrder, createdAt) VALUES ('儿子', 0, 1)",
+        )
+        AppDatabase.MIGRATION_5_6.migrate(helper.writableDatabase)
+        helper.writableDatabase.query("SELECT name, avatarPath FROM usage_objects").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("儿子", cursor.getString(0))
+            assertTrue(cursor.isNull(1))
+        }
+        helper.close()
+    }
 }

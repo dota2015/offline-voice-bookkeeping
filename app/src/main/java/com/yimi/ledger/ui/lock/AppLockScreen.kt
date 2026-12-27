@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yimi.ledger.ui.theme.Bg
+import com.yimi.ledger.ui.theme.BrandAccent
 import com.yimi.ledger.ui.theme.ExpenseRed
 import com.yimi.ledger.ui.theme.Ink
 import com.yimi.ledger.ui.theme.InkSecondary
@@ -59,7 +60,7 @@ fun AppLockScreen(
                 Icon(
                     imageVector = Icons.Outlined.Lock,
                     contentDescription = "已锁定",
-                    tint = ExpenseRed,
+                    tint = BrandAccent,
                     modifier = Modifier.size(34.dp),
                 )
             }
@@ -90,7 +91,7 @@ fun AppLockScreen(
                 onClick = onUnlockClick,
                 shape = RoundedCornerShape(999.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = ExpenseRed,
+                    containerColor = BrandAccent,
                     contentColor = Color.White,
                 ),
                 modifier = Modifier

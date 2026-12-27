@@ -76,29 +76,40 @@ fun AssetsScreen() {
             Text("资产", fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Ink)
             ActionChip("转账") { transferOpen = true }
         }
+        val palette = com.yimi.ledger.ui.theme.CurrentPalette
         Box(
             Modifier
                 .fillMaxWidth()
                 .padding(top = 12.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFFF56F5B), Color(0xFFE85C49))))
+                .background(Brush.linearGradient(listOf(palette.assetCardStart, palette.assetCardEnd)))
+                .then(
+                    if (palette.assetCardBorder != Color.Transparent) {
+                        Modifier.border(1.dp, palette.assetCardBorder, RoundedCornerShape(20.dp))
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(18.dp),
         ) {
             Column(Modifier.fillMaxWidth()) {
-                Text("净资产", color = Color.White.copy(alpha = .9f), fontSize = 13.sp)
-                MoneyText(overview.netWorth, color = Color.White, fontSize = 32.sp, modifier = Modifier.padding(top = 4.dp))
+                Text("净资产", color = palette.assetCardMutedText, fontSize = 13.sp)
+                MoneyText(overview.netWorth, color = palette.assetCardText, fontSize = 32.sp, modifier = Modifier.padding(top = 4.dp))
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp)) {
                     Column(Modifier.weight(1f)) {
-                        Text("总资产", color = Color.White.copy(alpha = .82f), fontSize = 12.sp)
-                        MoneyText(overview.totalAssets, color = Color.White, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+                        Text("总资产", color = palette.assetCardMutedText, fontSize = 12.sp)
+                        MoneyText(overview.totalAssets, color = palette.assetCardText, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("总负债", color = Color.White.copy(alpha = .82f), fontSize = 12.sp)
-                        MoneyText(overview.totalLiabilities, color = Color.White, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+                        Text("总负债", color = palette.assetCardMutedText, fontSize = 12.sp)
+                        MoneyText(overview.totalLiabilities, color = palette.assetCardText, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
             }
-            AssetPlant(Modifier.align(androidx.compose.ui.Alignment.BottomEnd).size(62.dp))
+            com.yimi.ledger.ui.theme.AssetsHeroDecoration(
+                style = palette.style,
+                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).size(82.dp),
+            )
         }
         AccountGroup("资金账户", overview.accounts.filter { it.account.kind == AccountKind.FUND }, onCalibrate = { calibrate = it })
         AccountGroup("信用账户", overview.accounts.filter { it.account.kind == AccountKind.CREDIT }, onCalibrate = { calibrate = it })
@@ -207,24 +218,6 @@ fun AssetsScreen() {
 }
 
 @Composable
-private fun AssetPlant(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val leaf = Color(0xFF839E3E)
-        drawLine(leaf, Offset(size.width * .5f, size.height), Offset(size.width * .5f, size.height * .28f), 3.dp.toPx())
-        drawOval(leaf, Offset(size.width * .42f, size.height * .08f), androidx.compose.ui.geometry.Size(size.width * .36f, size.height * .22f))
-        drawOval(leaf, Offset(size.width * .58f, size.height * .24f), androidx.compose.ui.geometry.Size(size.width * .34f, size.height * .2f))
-        drawOval(leaf, Offset(size.width * .2f, size.height * .3f), androidx.compose.ui.geometry.Size(size.width * .34f, size.height * .2f))
-        drawRoundRect(
-            Color(0xFFFFC079),
-            Offset(size.width * .28f, size.height * .68f),
-            androidx.compose.ui.geometry.Size(size.width * .44f, size.height * .23f),
-            androidx.compose.ui.geometry.CornerRadius(10.dp.toPx(), 10.dp.toPx()),
-        )
-    }
-}
-
-
-@Composable
 private fun AccountPicker(
     label: String,
     selected: String,
@@ -239,7 +232,7 @@ private fun AccountPicker(
                     account.name,
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (account.name == selected) Ink else Color(0xFFF3F4F6))
+                        .background(if (account.name == selected) Ink else FillMuted)
                         .clickable { onSelect(account.name) }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     color = if (account.name == selected) Color.White else Ink,
@@ -305,7 +298,7 @@ private fun AccountGroup(
 private fun ActionChip(label: String, onClick: () -> Unit) {
     Text(
         label,
-        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(ExpenseRed).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(com.yimi.ledger.ui.theme.BrandAccent).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
         color = Color.White,
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,

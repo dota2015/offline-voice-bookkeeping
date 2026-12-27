@@ -35,6 +35,7 @@ data class AppSettings(
     val parserMode: String = "local",
     val cloudLlm: CloudLlmConfig = CloudLlmConfig(),
     val appLockEnabled: Boolean = true,
+    val themeStyle: String = SettingsStore.THEME_WARM,
 ) {
     val isCloudMode: Boolean get() = parserMode == SettingsStore.PARSER_CLOUD
     val isCloudReady: Boolean get() = isCloudMode && cloudLlm.isConfigured
@@ -59,12 +60,17 @@ class SettingsStore(private val context: Context) {
                 model = prefs[KEY_CLOUD_MODEL] ?: "",
             ),
             appLockEnabled = prefs[KEY_APP_LOCK] ?: true,
+            themeStyle = prefs[KEY_THEME_STYLE] ?: THEME_WARM,
         )
     }
 
     fun isAppLockEnabledSync(): Boolean =
         context.getSharedPreferences(LOCK_PREFS, Context.MODE_PRIVATE)
             .getBoolean(LOCK_KEY, true)
+
+    fun getThemeStyleSync(): String =
+        context.getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE)
+            .getString(THEME_KEY, THEME_WARM) ?: THEME_WARM
 
     suspend fun updateWebDav(config: WebDavConfig) {
         context.dataStore.edit { prefs ->
@@ -85,6 +91,14 @@ class SettingsStore(private val context: Context) {
             .putBoolean(LOCK_KEY, enabled)
             .apply()
         context.dataStore.edit { it[KEY_APP_LOCK] = enabled }
+    }
+
+    suspend fun setThemeStyle(styleId: String) {
+        context.getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(THEME_KEY, styleId)
+            .apply()
+        context.dataStore.edit { it[KEY_THEME_STYLE] = styleId }
     }
 
     suspend fun setCurrentLedger(id: Long) {
@@ -121,12 +135,18 @@ class SettingsStore(private val context: Context) {
         private val KEY_CLOUD_KEY = stringPreferencesKey("cloud_llm_key")
         private val KEY_CLOUD_MODEL = stringPreferencesKey("cloud_llm_model")
         private val KEY_APP_LOCK = booleanPreferencesKey("app_lock_enabled")
+        private val KEY_THEME_STYLE = stringPreferencesKey("theme_style")
         const val DEFAULT_LLM = "minicpm5-2b-q4km"
         const val PARSER_LOCAL = "local"
         const val PARSER_CLOUD = "cloud"
+        const val THEME_PROFESSIONAL = "professional"
+        const val THEME_LIGHTWEIGHT = "lightweight"
+        const val THEME_WARM = "warm"
         const val MODEL_PREFS = "selected_model"
         const val MODEL_KEY = "llm_id"
         const val LOCK_PREFS = "app_lock"
         const val LOCK_KEY = "app_lock_enabled"
+        const val THEME_PREFS = "app_theme"
+        const val THEME_KEY = "theme_style"
     }
 }

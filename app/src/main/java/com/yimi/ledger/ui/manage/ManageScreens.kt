@@ -280,65 +280,362 @@ fun CurrencyScreen(onBack: () -> Unit) {
 }
 
 @Composable
-fun UsageObjectScreen(onBack: () -> Unit) {
-    val app = LocalContext.current.applicationContext as LedgerApp
+fun UsageObjectScreen(
+    onBack: () -> Unit,
+    onExternalPickerStart: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val app = context.applicationContext as LedgerApp
     val objects by app.container.books.observeUsageObjects().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<UsageObjectEntity?>(null) }
     var name by remember { mutableStateOf("") }
+    var draftAvatarPath by remember { mutableStateOf<String?>(null) }
+    var pendingCameraFile by remember { mutableStateOf<java.io.File?>(null) }
+
+    fun replaceDraftAvatar(nextPath: String?) {
+        val currentOriginal = editing?.avatarPath
+        if (draftAvatarPath != null && draftAvatarPath != currentOriginal && draftAvatarPath != nextPath) {
+            com.yimi.ledger.backup.AvatarStore.deleteIfLocalPhoto(draftAvatarPath)
+        }
+        draftAvatarPath = nextPath
+    }
+
+    fun dismissEditor() {
+        val currentOriginal = editing?.avatarPath
+        if (draftAvatarPath != null && draftAvatarPath != currentOriginal) {
+            com.yimi.ledger.backup.AvatarStore.deleteIfLocalPhoto(draftAvatarPath)
+        }
+        editing = null
+        draftAvatarPath = null
+    }
+
+    val pickAvatarFromGallery = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.yimi.ledger.backup.AvatarStore.saveFromUri(context, uri)
+            }
+            if (saved != null) {
+                replaceDraftAvatar(saved)
+            }
+        }
+    }
+
+    val takeAvatarPhoto = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.TakePicture(),
+    ) { success ->
+        val rawFile = pendingCameraFile
+        pendingCameraFile = null
+        if (!success || rawFile == null) {
+            runCatching { rawFile?.delete() }
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.yimi.ledger.backup.AvatarStore.saveFromFile(context, rawFile)
+            }
+            if (saved != null) {
+                replaceDraftAvatar(saved)
+            }
+        }
+    }
+
+    fun launchCameraCapture() {
+        val (tempFile, uri) = com.yimi.ledger.backup.AvatarStore.createCameraCaptureTarget(context)
+        pendingCameraFile = tempFile
+        onExternalPickerStart()
+        takeAvatarPhoto.launch(uri)
+    }
+
+    val requestCameraPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            launchCameraCapture()
+        } else {
+            android.widget.Toast.makeText(context, "需要相机权限才能拍照设置头像", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val selfEntity = objects.firstOrNull { it.name == "自己" }
+    val customObjects = objects.filterNot { it.name == "自己" }
 
     ManageScaffold("使用对象", onBack) {
-        Text("记账时用于描述这笔钱给谁使用。无法识别时默认记为“自己”。", color = InkSecondary, fontSize = 13.sp)
+        Text(
+            "记账时用于区分这笔钱给谁花。支持上传照片、拍照或选用内置头像，统计排行中会同步展示。",
+            color = InkSecondary,
+            fontSize = 13.sp,
+        )
         ActionLabel("+ 新增使用对象", modifier = Modifier.padding(top = 10.dp)) {
             editing = UsageObjectEntity(name = "")
             name = ""
+            draftAvatarPath = null
         }
-        if (objects.isEmpty()) {
-            YimiCard(modifier = Modifier.padding(top = 10.dp), radius = 14.dp) {
-                Text("还没有自定义对象", color = InkSecondary)
-                Text("例如添加“妹妹”“孩子”后，AI 会将它们作为识别参考。", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+
+        // 默认「自己」卡片置顶，方便随时为自己设置头像或更换内置图标。
+        YimiCard(modifier = Modifier.padding(top = 10.dp), radius = 14.dp) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                com.yimi.ledger.ui.theme.UsageObjectAvatar(
+                    name = "自己",
+                    avatarPath = selfEntity?.avatarPath,
+                    size = 42.dp,
+                )
+                Spacer(Modifier.padding(start = 12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("自己", color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text("默认使用对象", color = InkSecondary, fontSize = 12.sp)
+                }
+                Text(
+                    "设头像",
+                    color = InkSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .clickable {
+                            editing = selfEntity ?: UsageObjectEntity(name = "自己", sortOrder = -1)
+                            name = "自己"
+                            draftAvatarPath = selfEntity?.avatarPath
+                        }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
             }
         }
-        objects.forEach { item ->
+
+        if (customObjects.isEmpty()) {
+            YimiCard(modifier = Modifier.padding(top = 8.dp), radius = 14.dp) {
+                Text("还没有其他自定义对象", color = InkSecondary)
+                Text(
+                    "例如添加“儿子”“女儿”“妈妈”后，AI 记账与统计页都会自动识别并展示对应头像。",
+                    color = InkSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+
+        customObjects.forEach { item ->
             YimiCard(modifier = Modifier.padding(top = 8.dp), radius = 14.dp) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    com.yimi.ledger.ui.theme.UsageObjectAvatar(
+                        name = item.name,
+                        avatarPath = item.avatarPath,
+                        size = 42.dp,
+                        modifier = Modifier.clickable {
+                            editing = item
+                            name = item.name
+                            draftAvatarPath = item.avatarPath
+                        },
+                    )
+                    Spacer(Modifier.padding(start = 12.dp))
                     Text(item.name, modifier = Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold)
-                    Text("编辑", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.clickable {
-                        editing = item
-                        name = item.name
-                    }.padding(horizontal = 8.dp))
-                    Text("删除", color = ExpenseRed, fontSize = 12.sp, modifier = Modifier.clickable {
-                        scope.launch { app.container.books.deleteUsageObject(item.id) }
-                    })
+                    Text(
+                        "编辑",
+                        color = InkSecondary,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clickable {
+                                editing = item
+                                name = item.name
+                                draftAvatarPath = item.avatarPath
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                    Text(
+                        "删除",
+                        color = ExpenseRed,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clickable { scope.launch { app.container.books.deleteUsageObject(item.id) } }
+                            .padding(vertical = 4.dp),
+                    )
                 }
             }
         }
     }
+
     editing?.let { current ->
+        val isSelf = current.name == "自己"
+        val hasCustomPhoto = !draftAvatarPath.isNullOrBlank() &&
+            !com.yimi.ledger.backup.AvatarStore.isPreset(draftAvatarPath)
+        val activePresetId = if (hasCustomPhoto) {
+            null
+        } else {
+            com.yimi.ledger.ui.theme.UsageObjectAvatars.resolvePreset(name.ifBlank { "自己" }, draftAvatarPath).id
+        }
         AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text(if (current.id == 0L) "新增使用对象" else "编辑使用对象", fontWeight = FontWeight.Bold) },
-            text = {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("对象名称") },
-                    placeholder = { Text("例如：妹妹") },
-                    singleLine = true,
+            onDismissRequest = { dismissEditor() },
+            title = {
+                Text(
+                    when {
+                        isSelf -> "设置「自己」的头像"
+                        current.id == 0L -> "新增使用对象"
+                        else -> "编辑使用对象"
+                    },
+                    fontWeight = FontWeight.Bold,
                 )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                ) {
+                    com.yimi.ledger.ui.theme.UsageObjectAvatar(
+                        name = name.ifBlank { "自己" },
+                        avatarPath = draftAvatarPath,
+                        size = 72.dp,
+                    )
+                    Row(
+                        modifier = Modifier.padding(top = 12.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            "相册选图",
+                            color = Ink,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
+                                .background(FillMuted)
+                                .clickable {
+                                    onExternalPickerStart()
+                                    pickAvatarFromGallery.launch("image/*")
+                                }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                        )
+                        Text(
+                            "拍照",
+                            color = Ink,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
+                                .background(FillMuted)
+                                .clickable {
+                                    val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                                        context,
+                                        android.Manifest.permission.CAMERA,
+                                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                    if (granted) {
+                                        launchCameraCapture()
+                                    } else {
+                                        onExternalPickerStart()
+                                        requestCameraPermission.launch(android.Manifest.permission.CAMERA)
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                        )
+                        if (hasCustomPhoto) {
+                            Text(
+                                "恢复图标",
+                                color = ExpenseRed,
+                                fontSize = 12.sp,
+                                modifier = Modifier
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
+                                    .background(FillMuted)
+                                    .clickable { replaceDraftAvatar(null) }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+
+                    if (!isSelf) {
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            label = { Text("对象名称") },
+                            placeholder = { Text("例如：儿子、女儿、妈妈") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        )
+                    }
+
+                    Text(
+                        "或选择自带头像图标",
+                        color = InkSecondary,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 14.dp, bottom = 8.dp),
+                    )
+                    com.yimi.ledger.ui.theme.UsageObjectAvatars.PRESETS.chunked(4).forEach { presetRow ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
+                        ) {
+                            presetRow.forEach { preset ->
+                                val selected = activePresetId == preset.id
+                                Column(
+                                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            replaceDraftAvatar(com.yimi.ledger.backup.AvatarStore.presetValue(preset.id))
+                                        }
+                                        .padding(4.dp),
+                                ) {
+                                    androidx.compose.foundation.layout.Box(
+                                        modifier = Modifier
+                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                            .then(
+                                                if (selected) {
+                                                    Modifier.border(
+                                                        2.dp,
+                                                        ExpenseRed,
+                                                        androidx.compose.foundation.shape.CircleShape,
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
+                                            .padding(2.dp),
+                                    ) {
+                                        com.yimi.ledger.ui.theme.UsageObjectAvatar(
+                                            name = if (preset.id == com.yimi.ledger.ui.theme.UsageObjectAvatars.PRESET_INITIAL) {
+                                                name.ifBlank { "自" }
+                                            } else {
+                                                preset.label
+                                            },
+                                            avatarPath = com.yimi.ledger.backup.AvatarStore.presetValue(preset.id),
+                                            size = 38.dp,
+                                        )
+                                    }
+                                    Text(
+                                        preset.label,
+                                        color = if (selected) ExpenseRed else InkSecondary,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        modifier = Modifier.padding(top = 2.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
                     enabled = name.isNotBlank(),
                     onClick = {
+                        val finalAvatar = draftAvatarPath
                         scope.launch {
-                            app.container.books.saveUsageObject(current.copy(name = name.trim(), sortOrder = objects.size))
+                            app.container.books.saveUsageObject(
+                                current.copy(
+                                    name = name.trim(),
+                                    sortOrder = if (isSelf) -1 else if (current.id == 0L) objects.size else current.sortOrder,
+                                    avatarPath = finalAvatar,
+                                ),
+                            )
                             editing = null
+                            draftAvatarPath = null
                         }
                     },
-                ) { Text("保存", color = Ink) }
+                ) { Text("保存", color = Ink, fontWeight = FontWeight.SemiBold) }
             },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("取消", color = InkSecondary) } },
+            dismissButton = {
+                TextButton(onClick = { dismissEditor() }) { Text("取消", color = InkSecondary) }
+            },
             containerColor = com.yimi.ledger.ui.theme.SurfaceWhite,
         )
     }

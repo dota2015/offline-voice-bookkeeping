@@ -92,6 +92,7 @@ data class UsageObjectEntity(
     val name: String,
     val sortOrder: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
+    val avatarPath: String? = null,
 )
 
 object AccountKind {

@@ -59,7 +59,11 @@ class QuickVoiceActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            YimiTheme {
+            val initialThemeId = androidx.compose.runtime.remember { container.settings.getThemeStyleSync() }
+            val appSettings by container.settings.settings.collectAsState(
+                initial = com.yimi.ledger.data.AppSettings(themeStyle = initialThemeId),
+            )
+            YimiTheme(style = com.yimi.ledger.ui.theme.AppThemeStyle.fromId(appSettings.themeStyle)) {
                 val voice by voiceViewModel.state.collectAsState()
                 val accounts by container.books.observeAccounts().collectAsState(initial = emptyList())
                 val categories by container.books.observeCategories().collectAsState(initial = emptyList())

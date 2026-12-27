@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -348,6 +350,95 @@ fun SettingsScreen(
                 },
                 onClick = { webDavOpen = true },
             )
+        }
+
+        YimiSectionHeader("外观主题")
+        GroupCard {
+            val activeTheme = com.yimi.ledger.ui.theme.AppThemeStyle.fromId(settings.themeStyle)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                com.yimi.ledger.ui.theme.AppThemeStyle.entries.forEach { style ->
+                    val swatch = com.yimi.ledger.ui.theme.paletteFor(style)
+                    val selected = activeTheme == style
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(swatch.bg)
+                            .border(
+                                width = if (selected) 2.dp else 1.dp,
+                                color = if (selected) swatch.brandAccent else swatch.hairline,
+                                shape = RoundedCornerShape(14.dp),
+                            )
+                            .clickable {
+                                scope.launch { app.container.settings.setThemeStyle(style.id) }
+                            }
+                            .padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        // Mini header + card + accent pill preview
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(swatch.surface)
+                                .border(1.dp, swatch.hairline, RoundedCornerShape(8.dp)),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(14.dp)
+                                    .background(
+                                        when (style) {
+                                            com.yimi.ledger.ui.theme.AppThemeStyle.PROFESSIONAL -> Color(0xFF1E3150)
+                                            com.yimi.ledger.ui.theme.AppThemeStyle.LIGHTWEIGHT -> Color(0xFFEAF6F0)
+                                            com.yimi.ledger.ui.theme.AppThemeStyle.WARM -> Color(0xFFFFE5D1)
+                                        },
+                                    ),
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .height(6.dp)
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(swatch.fillMuted),
+                                )
+                                Spacer(Modifier.size(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(swatch.brandAccent),
+                                )
+                            }
+                        }
+                        Text(
+                            text = style.title,
+                            color = swatch.ink,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 7.dp),
+                        )
+                        Text(
+                            text = if (selected) "当前使用" else style.subtitle.substringBefore(" ·"),
+                            color = if (selected) swatch.brandAccent else swatch.inkSecondary,
+                            fontSize = 10.sp,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+            }
         }
 
         YimiSectionHeader("安全与隐私")

@@ -99,13 +99,4 @@ fun categoryBadgeBg(category: String): Color = when (category) {
     else -> Color(0xFFF3E8DE)
 }
 
-val ChartPalette = listOf(
-    Color(0xFFF06B57),
-    Color(0xFFF39A32),
-    Color(0xFF839E3E),
-    Color(0xFFB48752),
-    Color(0xFFD88942),
-    Color(0xFF6E9F8A),
-    Color(0xFF8EAC45),
-    Color(0xFFCB8F76),
-)
+val ChartPalette: List<Color> get() = CurrentPalette.chartPalette

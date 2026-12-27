@@ -3,6 +3,8 @@ package com.yimi.ledger.ui.stats
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +36,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,11 +62,43 @@ import java.time.YearMonth
 import kotlin.math.max
 
 @Composable
-fun StatsScreen(viewModel: StatsViewModel) {
+fun StatsScreen(
+    viewModel: StatsViewModel,
+    onOpenUsageObjects: () -> Unit = {},
+) {
     val state by viewModel.state.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val app = context.applicationContext as com.yimi.ledger.LedgerApp
+    val usageObjects by app.container.books.observeUsageObjects().collectAsState(initial = emptyList())
+    val categoryRows by app.container.books.observeCategories().collectAsState(initial = emptyList())
+    val avatarByName = androidx.compose.runtime.remember(usageObjects) {
+        usageObjects.associate { it.name to it.avatarPath }
+    }
+    val parentByDetail = androidx.compose.runtime.remember(categoryRows) {
+        buildMap {
+            com.yimi.ledger.data.model.Categories.SUBCATEGORIES.forEach { (parent, children) ->
+                children.forEach { child -> putIfAbsent(child, parent) }
+            }
+            val rootNames = categoryRows.filter { it.parentId == null }.associate { it.id to it.name }
+            categoryRows.filter { it.parentId != null }.forEach { child ->
+                rootNames[child.parentId]?.let { parent -> put(child.name, parent) }
+            }
+        }
+    }
     val expenseMode = state.mode == StatsMode.EXPENSE
     val accent = if (expenseMode) ExpenseRed else IncomeGreen
     val rows = state.breakdown
+    val isYearly = state.range == StatsRange.YEAR
+    var selectedSliceIndex by androidx.compose.runtime.remember(state.month, state.mode, state.range, state.dimension, rows.size) {
+        androidx.compose.runtime.mutableStateOf<Int?>(null)
+    }
+    var selectedTrendIndex by androidx.compose.runtime.remember(state.month, state.mode, state.range) {
+        androidx.compose.runtime.mutableStateOf<Int?>(null)
+    }
+    val selectedSlice = selectedSliceIndex?.let { rows.getOrNull(it) }
+    val sliceColors = rows.mapIndexed { index, item ->
+        if (state.dimension == StatsDimension.CATEGORY) categoryAccent(item.label) else ChartPalette[index % ChartPalette.size]
+    }
     Column(
         Modifier
             .fillMaxSize()
@@ -77,7 +113,7 @@ fun StatsScreen(viewModel: StatsViewModel) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MonthPill(
-                label = if (state.range == com.yimi.ledger.ui.stats.StatsRange.YEAR) "${state.month.year}年" else "${state.month.year}年${state.month.monthValue}月",
+                label = if (isYearly) "${state.month.year}年" else "${state.month.year}年${state.month.monthValue}月",
                 onPrev = { viewModel.shiftMonth(-1) },
                 onNext = { viewModel.shiftMonth(1) },
             )
@@ -86,9 +122,9 @@ fun StatsScreen(viewModel: StatsViewModel) {
             SegmentedToggle(
                 left = "按月",
                 right = "按年",
-                leftSelected = state.range == com.yimi.ledger.ui.stats.StatsRange.MONTH,
-                onLeft = { viewModel.setRange(com.yimi.ledger.ui.stats.StatsRange.MONTH) },
-                onRight = { viewModel.setRange(com.yimi.ledger.ui.stats.StatsRange.YEAR) },
+                leftSelected = !isYearly,
+                onLeft = { viewModel.setRange(StatsRange.MONTH) },
+                onRight = { viewModel.setRange(StatsRange.YEAR) },
             )
             SegmentedToggle(
                 left = "支出",
@@ -101,38 +137,84 @@ fun StatsScreen(viewModel: StatsViewModel) {
         DimensionToggle(state.dimension, viewModel::setDimension)
         Spacer(Modifier.height(12.dp))
         YimiCard {
-            Text(dimensionTitle(state.dimension) + "占比", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 16.sp)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(dimensionTitle(state.dimension) + "占比", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 16.sp)
+                if (selectedSlice != null) {
+                    Text(
+                        "查看全部",
+                        color = com.yimi.ledger.ui.theme.BrandAccent,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { selectedSliceIndex = null }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                } else if (rows.isNotEmpty()) {
+                    Text("点击扇区查看明细", color = InkTertiary, fontSize = 11.sp)
+                }
+            }
             Box(
-                Modifier.fillMaxWidth().height(146.dp).padding(top = 2.dp),
+                Modifier.fillMaxWidth().height(166.dp).padding(top = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 DonutChart(
                     values = rows.map { it.total.toFloat() },
-                    colors = rows.mapIndexed { index, item -> if (state.dimension == StatsDimension.CATEGORY) categoryAccent(item.label) else ChartPalette[index % ChartPalette.size] },
-                    modifier = Modifier.size(140.dp),
+                    colors = sliceColors,
+                    selectedIndex = selectedSliceIndex,
+                    onSelectIndex = { hit ->
+                        selectedSliceIndex = if (hit == selectedSliceIndex) null else hit
+                    },
+                    modifier = Modifier.size(156.dp),
                 )
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (expenseMode) "本月支出" else "本月收入", color = InkSecondary, fontSize = 12.sp)
-                    MoneyText(state.activeTotal, fontSize = 18.sp, modifier = Modifier.padding(top = 2.dp))
+                    if (selectedSlice != null) {
+                        val pct = if (state.activeTotal <= 0) 0 else ((selectedSlice.total / state.activeTotal) * 100).toInt()
+                        Text(selectedSlice.label, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        MoneyText(selectedSlice.total, fontSize = 16.sp, modifier = Modifier.padding(top = 1.dp))
+                        Text("$pct% · ${selectedSlice.count}笔", color = InkSecondary, fontSize = 11.sp)
+                    } else {
+                        Text(
+                            when {
+                                isYearly && expenseMode -> "全年支出"
+                                isYearly -> "全年收入"
+                                expenseMode -> "本月支出"
+                                else -> "本月收入"
+                            },
+                            color = InkSecondary,
+                            fontSize = 12.sp,
+                        )
+                        MoneyText(state.activeTotal, fontSize = 18.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
                 }
             }
-            Column(Modifier.padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                rows.chunked(2).forEach { row ->
-                    Row(Modifier.fillMaxWidth()) {
-                        row.forEach { item ->
+            Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                rows.withIndex().toList().chunked(2).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { (idx, item) ->
+                            val isSelected = selectedSliceIndex == idx
                             Row(
-                                Modifier.weight(1f),
+                                Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isSelected) com.yimi.ledger.ui.theme.FillMuted else Color.Transparent)
+                                    .clickable { selectedSliceIndex = if (isSelected) null else idx }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Box(
                                     Modifier
                                         .size(8.dp)
                                         .clip(CircleShape)
-                                        .background(if (state.dimension == StatsDimension.CATEGORY) categoryAccent(item.label) else ChartPalette[rows.indexOf(item) % ChartPalette.size]),
+                                        .background(sliceColors.getOrElse(idx) { ChartPalette[idx % ChartPalette.size] }),
                                 )
                                 Text(
                                     item.label,
-                                    color = InkSecondary,
+                                    color = if (isSelected) Ink else InkSecondary,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                     fontSize = 12.sp,
                                     modifier = Modifier.padding(start = 6.dp),
                                 )
@@ -145,28 +227,56 @@ fun StatsScreen(viewModel: StatsViewModel) {
         }
         Spacer(Modifier.height(10.dp))
         YimiCard {
-            Text(
-                if (state.range == com.yimi.ledger.ui.stats.StatsRange.YEAR) {
-                    if (expenseMode) "全年每月支出" else "全年每月收入"
-                } else if (expenseMode) "每日支出趋势" else "每日收入趋势",
-                fontWeight = FontWeight.SemiBold,
-                color = Ink,
-                fontSize = 16.sp,
-            )
             val visibleDaily = visibleTrendDays(state.month, state.daily)
-            val series = if (state.range == com.yimi.ledger.ui.stats.StatsRange.YEAR) {
+            val series = if (isYearly) {
                 state.yearly.map { if (expenseMode) it.expense.toFloat() else it.income.toFloat() }
             } else {
                 visibleDaily.map { if (expenseMode) it.expense.toFloat() else it.income.toFloat() }
             }
-            val labels = if (state.range == com.yimi.ledger.ui.stats.StatsRange.YEAR) state.yearly.map { it.month } else visibleDaily.map { it.date }
+            val labels = if (isYearly) state.yearly.map { it.month } else visibleDaily.map { it.date }
+            val activeTrendIdx = selectedTrendIndex?.takeIf { it in series.indices }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (isYearly) {
+                        if (expenseMode) "全年每月支出" else "全年每月收入"
+                    } else if (expenseMode) "每日支出趋势" else "每日收入趋势",
+                    fontWeight = FontWeight.SemiBold,
+                    color = Ink,
+                    fontSize = 16.sp,
+                )
+                if (activeTrendIdx != null) {
+                    val labelText = formatTrendLabel(labels[activeTrendIdx], isYearly)
+                    val valueText = moneyYuan(series[activeTrendIdx].toDouble())
+                    Text(
+                        "$labelText · $valueText",
+                        color = accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        style = TabularFigures,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(com.yimi.ledger.ui.theme.FillMuted)
+                            .clickable { selectedTrendIndex = null }
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                } else if (series.isNotEmpty()) {
+                    Text("点击或滑动查看", color = InkTertiary, fontSize = 11.sp)
+                }
+            }
             TrendChart(
                 values = series,
                 dates = labels,
                 color = accent,
-                modifier = Modifier.fillMaxWidth().height(136.dp).padding(top = 6.dp),
+                isYearly = isYearly,
+                selectedIndex = activeTrendIdx,
+                onSelectIndex = { selectedTrendIndex = it },
+                modifier = Modifier.fillMaxWidth().height(142.dp).padding(top = 6.dp),
             )
-            if (state.range == com.yimi.ledger.ui.stats.StatsRange.YEAR) {
+            if (isYearly) {
                 Text(
                     "全年支出 ${moneyYuan(state.expenseTotal)} · 收入 ${moneyYuan(state.incomeTotal)} · 结余 ${moneyYuan(state.incomeTotal - state.expenseTotal)}",
                     color = InkSecondary,
@@ -177,7 +287,24 @@ fun StatsScreen(viewModel: StatsViewModel) {
         }
         Spacer(Modifier.height(10.dp))
         YimiCard {
-            Text(dimensionTitle(state.dimension) + "排行", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 16.sp)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(dimensionTitle(state.dimension) + "排行", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 16.sp)
+                if (state.dimension == StatsDimension.USAGE_OBJECT) {
+                    Text(
+                        "设置头像",
+                        color = InkSecondary,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable(onClick = onOpenUsageObjects)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
             if (rows.isEmpty()) {
                 Text(
                     if (expenseMode) "本月暂无支出" else "本月暂无收入",
@@ -187,11 +314,27 @@ fun StatsScreen(viewModel: StatsViewModel) {
             }
             rows.forEachIndexed { index, item ->
                 val pct = if (state.activeTotal <= 0) 0f else (item.total / state.activeTotal).toFloat()
+                val isSelected = selectedSliceIndex == index
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) com.yimi.ledger.ui.theme.FillMuted else Color.Transparent)
+                        .clickable { selectedSliceIndex = if (isSelected) null else index }
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CategoryBadge(if (state.dimension == StatsDimension.CATEGORY) item.label else "其他")
+                    when (state.dimension) {
+                        StatsDimension.CATEGORY -> CategoryBadge(item.label)
+                        StatsDimension.DETAIL_CATEGORY -> CategoryBadge(parentByDetail[item.label] ?: "其他")
+                        StatsDimension.USAGE_OBJECT -> com.yimi.ledger.ui.theme.UsageObjectAvatar(
+                            name = item.label,
+                            avatarPath = avatarByName[item.label],
+                            size = 40.dp,
+                            modifier = Modifier.clickable(onClick = onOpenUsageObjects),
+                        )
+                    }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -224,7 +367,7 @@ fun StatsScreen(viewModel: StatsViewModel) {
                                     .fillMaxWidth(pct.coerceIn(0f, 1f))
                                     .height(6.dp)
                                     .clip(RoundedCornerShape(6.dp))
-                                .background(if (state.dimension == StatsDimension.CATEGORY) categoryAccent(item.label) else ChartPalette[index % ChartPalette.size]),
+                                    .background(sliceColors.getOrElse(index) { ChartPalette[index % ChartPalette.size] }),
                             )
                         }
                     }
@@ -275,16 +418,76 @@ private fun visibleTrendDays(month: YearMonth, daily: List<com.yimi.ledger.data.
     return daily.filter { runCatching { LocalDate.parse(it.date) }.getOrNull()?.let { it <= today } ?: true }
 }
 
+internal fun hitTestDonutSlice(
+    dx: Float,
+    dy: Float,
+    innerRadius: Float,
+    outerRadius: Float,
+    values: List<Float>,
+): Int? {
+    if (values.isEmpty() || values.all { it <= 0f }) return null
+    val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+    if (dist < innerRadius || dist > outerRadius) return null
+    var angle = Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())).toFloat() + 90f
+    if (angle < 0f) angle += 360f
+    val total = values.sum().coerceAtLeast(0.0001f)
+    var acc = 0f
+    values.forEachIndexed { index, value ->
+        val sweep = 360f * (value.coerceAtLeast(0f) / total)
+        if (angle >= acc && angle < acc + sweep) return index
+        acc += sweep
+    }
+    return values.lastIndex
+}
+
+internal fun nearestTrendIndex(x: Float, width: Float, count: Int): Int? {
+    if (count <= 0 || width <= 0f) return null
+    if (count == 1) return 0
+    val ratio = (x / width).coerceIn(0f, 1f)
+    return kotlin.math.round(ratio * (count - 1)).toInt().coerceIn(0, count - 1)
+}
+
+internal fun formatTrendLabel(raw: String, isYearly: Boolean): String {
+    if (isYearly) {
+        val parts = raw.split("-")
+        return if (parts.size >= 2) "${parts[0]}年${parts[1].toIntOrNull() ?: parts[1]}月" else raw
+    }
+    val parsed = runCatching { LocalDate.parse(raw) }.getOrNull() ?: return raw
+    return "${parsed.monthValue}月${parsed.dayOfMonth}日"
+}
+
 @Composable
 private fun DonutChart(
     values: List<Float>,
     colors: List<Color>,
+    selectedIndex: Int?,
+    onSelectIndex: (Int?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val total = values.sum().coerceAtLeast(0.0001f)
-    Canvas(modifier) {
-        val stroke = 22.dp.toPx()
-        val diameter = size.minDimension - stroke
+    val baseStrokeDp = 22.dp
+    Canvas(
+        modifier.pointerInput(values) {
+            detectTapGestures { tap ->
+                val strokePx = baseStrokeDp.toPx()
+                val diameter = size.width.coerceAtMost(size.height) - strokePx - 12.dp.toPx()
+                val ringRadius = diameter / 2f
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val hit = hitTestDonutSlice(
+                    dx = tap.x - cx,
+                    dy = tap.y - cy,
+                    innerRadius = (ringRadius - strokePx * 0.85f).coerceAtLeast(12f),
+                    outerRadius = ringRadius + strokePx * 0.95f,
+                    values = values,
+                )
+                onSelectIndex(hit)
+            }
+        },
+    ) {
+        val stroke = baseStrokeDp.toPx()
+        val selectedExtra = 5.dp.toPx()
+        val diameter = size.minDimension - stroke - selectedExtra * 2f
         val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
         var start = -90f
         if (values.isEmpty() || values.all { it <= 0f }) {
@@ -301,14 +504,17 @@ private fun DonutChart(
             values.forEachIndexed { index, value ->
                 val sweep = 360f * (value / total)
                 val gap = if (values.size > 1) 2.4f else 0f
+                val isSelected = selectedIndex == index
+                val alpha = if (selectedIndex == null || isSelected) 1f else 0.36f
+                val sliceStroke = if (isSelected) stroke + selectedExtra else stroke
                 drawArc(
-                    color = colors.getOrElse(index) { ChartPalette[index % ChartPalette.size] },
+                    color = colors.getOrElse(index) { ChartPalette[index % ChartPalette.size] }.copy(alpha = alpha),
                     startAngle = start + gap / 2f,
                     sweepAngle = (sweep - gap).coerceAtLeast(0.8f),
                     useCenter = false,
                     topLeft = topLeft,
                     size = Size(diameter, diameter),
-                    style = Stroke(stroke, cap = StrokeCap.Butt),
+                    style = Stroke(sliceStroke, cap = StrokeCap.Butt),
                 )
                 start += sweep
             }
@@ -321,6 +527,9 @@ private fun TrendChart(
     values: List<Float>,
     dates: List<String>,
     color: Color,
+    isYearly: Boolean,
+    selectedIndex: Int?,
+    onSelectIndex: (Int?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val maxVal = max(values.maxOrNull() ?: 0f, 1f)
@@ -334,7 +543,23 @@ private fun TrendChart(
                 Text(compactYuan(maxVal / 2f), color = InkTertiary, fontSize = 10.sp, style = TabularFigures)
                 Text("¥0", color = InkTertiary, fontSize = 10.sp, style = TabularFigures)
             }
-            Canvas(Modifier.weight(1f).fillMaxSize()) {
+            Canvas(
+                Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+                    .pointerInput(values) {
+                        detectTapGestures { tap ->
+                            val idx = nearestTrendIndex(tap.x, size.width.toFloat(), values.size)
+                            onSelectIndex(if (idx == selectedIndex) null else idx)
+                        }
+                    }
+                    .pointerInput(values) {
+                        detectHorizontalDragGestures { change, _ ->
+                            val idx = nearestTrendIndex(change.position.x, size.width.toFloat(), values.size)
+                            if (idx != null) onSelectIndex(idx)
+                        }
+                    },
+            ) {
                 val chartH = size.height
                 val grid = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
                 for (i in 0..3) {
@@ -369,16 +594,43 @@ private fun TrendChart(
                 for (i in 0 until pts.lastIndex) {
                     drawLine(color, pts[i], pts[i + 1], strokeWidth = 5f, cap = StrokeCap.Round)
                 }
+                if (pts.size == 1) {
+                    drawCircle(color, radius = 5.dp.toPx(), center = pts.first())
+                }
+                selectedIndex?.takeIf { it in pts.indices }?.let { idx ->
+                    val pt = pts[idx]
+                    drawLine(
+                        color = color.copy(alpha = 0.5f),
+                        start = Offset(pt.x, 0f),
+                        end = Offset(pt.x, chartH),
+                        strokeWidth = 2f,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f),
+                    )
+                    drawCircle(color.copy(alpha = 0.22f), radius = 10.dp.toPx(), center = pt)
+                    drawCircle(Color.White, radius = 5.5.dp.toPx(), center = pt)
+                    drawCircle(color, radius = 3.8.dp.toPx(), center = pt)
+                }
             }
+        }
+        val xTicks = if (dates.isEmpty()) {
+            emptyList()
+        } else if (isYearly) {
+            listOf(0, 3, 7, 11).mapNotNull { dates.getOrNull(it) }.map {
+                "${it.substringAfter("-").toIntOrNull() ?: it}月"
+            }
+        } else {
+            val tickIndices = if (dates.size <= 4) {
+                dates.indices.toList()
+            } else {
+                listOf(0, dates.lastIndex / 3, (dates.lastIndex * 2) / 3, dates.lastIndex).distinct()
+            }
+            tickIndices.map { dates[it].substring(5).replace('-', '/') }
         }
         Row(
             Modifier.fillMaxWidth().padding(start = 40.dp, top = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            listOf(1, 8, 15, 23).forEach { day ->
-                val label = dates.firstOrNull { it.endsWith("-%02d".format(day)) }?.let {
-                    it.substring(5).replace('-', '/')
-                } ?: "12/%02d".format(day)
+            xTicks.forEach { label ->
                 Text(label, color = InkTertiary, fontSize = 10.sp, style = TabularFigures)
             }
         }

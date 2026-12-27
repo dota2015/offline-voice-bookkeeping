@@ -1,207 +1,129 @@
-# 霞姐记账 · 纯端侧 AI 语音记账
+<div align="center">
 
-完全离线的 Android 本地语音记账应用。语音识别、语义解析、账本存储全部在手机上完成，不依赖云端大模型。默认构建是几十 MB 的瘦身 APK，不含约 1.8GB 权重；首次使用时在 App 内从魔搭社区（ModelScope）下载 SenseVoice-Small INT8 与 MiniCPM5-2B Q4_K_M，支持断点续传。下载完成后记账 100% 离线。网络仅用于模型下载、可选的自定义模型替换，以及用户自行配置的 WebDAV 备份。
+# 霞姐记账
 
-## 流水线
+**说一句大白话，3 秒记好一笔账 · 零注册 · 零广告 · 离线也能用的私人 AI 记账本**
 
-```
-[触发: 首页按住说话 / 桌面小组件 / 快捷设置磁贴]
-        ↓
-[录音: 16kHz Mono 16-bit PCM]
-        ↓
-[端侧 ASR: Sherpa-ONNX + SenseVoice-Small INT8]
-        ↓
-[端侧语义解析: llama.cpp + MiniCPM5-2B Q4_K_M + ChatML（关闭思考）+ 日期对照表 + GBNF JSON]
-        ↓
-[半屏确认单]
-        ↓
-[Room SQLite]
-        ↓
-[时间线 / 统计图 / CSV 导出 / WebDAV 备份]
-```
+[![Latest Release](https://img.shields.io/github/v/release/dota2015/offline-voice-bookkeeping?label=最新版本&color=E5484D)](https://github.com/dota2015/offline-voice-bookkeeping/releases/latest)
+![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
+![100% Offline](https://img.shields.io/badge/核心体验-纯本地离线-111827)
 
-语音识别后的自然语言，以及键盘输入的记账语句，全部交给端侧 MiniCPM5-2B 按 GBNF 约束解析。日期对照表只作为提示词上下文，不再用本地正则抢答或兜底。若尚未下载 MiniCPM5-2B，会提示前往「设置 → 端侧 AI 模型」下载；手动填表记账不受影响。
+[下载最新安装包](https://github.com/dota2015/offline-voice-bookkeeping/releases/latest) · [三步快速上手](#三步快速上手) · [模型怎么选](#三款端侧模型怎么选) · [隐私与安全](#隐私与数据完全归你所有)
 
-## 工程结构
+</div>
 
-```
-app/src/main/java/com/yimi/ledger/
-  audio/          AudioRecord 采集与振幅流
-  asr/            AsrEngine + SherpaOnnxAsrEngine
-  nlp/            MiniCPM 提示词、GBNF、JSON 解析、日期对照表、账户识别
-  llama/          LlamaBridge JNI + 30 秒空闲卸载
-  models/         模型下载 / 删除 / 体积展示
-  data/           Room、分类、设置
-  ui/             首页、确认单、统计、设置、模型管理
-  widget/         Glance 桌面小组件
-  tile/           快捷设置磁贴
-  backup/         CSV、WebDAV、WorkManager
-  notify/         微信/支付宝通知解析（默认关闭）
-app/src/main/cpp/ CMake + llama JNI（无子模块时编译安全桩）
-app/src/main/assets/bookkeeping.gbnf
-```
+<br />
 
-- `minSdk 26` / `targetSdk 35` / `compileSdk 35`
-- Kotlin + Jetpack Compose + Material 3 + Room + Glance + WorkManager + OkHttp
+<div align="center">
+<table>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/home.jpg" alt="首页明细与语音记账" width="240" /><br />
+      <sub><b>首页明细 · 一句话语音记账</b></sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/stats.jpg" alt="多维度收支统计" width="240" /><br />
+      <sub><b>多维统计 · 分类与对象一目了然</b></sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/assets.jpg" alt="资产与信用账户管理" width="240" /><br />
+      <sub><b>资产总览 · 资金与信用账户清晰管理</b></sub>
+    </td>
+  </tr>
+</table>
+</div>
 
-允许分类：
+---
 
-- 支出：餐饮、交通、购物、娱乐、居住、医疗、通讯、其他
-- 收入：工资、兼职、红包、理财、其他
+## 为什么做「霞姐记账」？
 
-## 用 Android Studio 构建
+很多记账软件要么点五六步才记完一笔，要么必须注册登录、把全家收支传到别人的服务器，还夹杂理财推广。
 
-默认打出瘦身 APK，无需提前下载 1.8GB 权重。
+**霞姐记账**把事情做回最简单：**按住说话，说完自动填好日期、金额、分类、给谁花的，看一眼点保存就行。** 语音识别、AI 理解和账本存储全部在你的手机本地完成，不联网照样用，没有账号体系，也没有广告。
 
-1. 安装 Android Studio Ladybug 或更新版本，并安装 SDK 35、NDK、CMake。
-2. 打开本仓库根目录，等待 Gradle Sync。
-3. 连接真机（推荐 arm64），运行 `app`。
-4. 打开「设置 → 端侧 AI 模型」，从魔搭社区下载 SenseVoice 与 MiniCPM5-2B。下载完成后即可离线语音记账。
+---
 
-命令行：
+## 像聊天一样记账
+
+你不需要按固定格式念词，怎么顺口怎么说：
+
+| 你说的话 | 自动识别结果 |
+|---|---|
+| 「昨天儿子买玩具 35」 | 昨天 · 支出 ¥35 · **母婴亲子 / 童装玩具** · 对象：**儿子** |
+| 「前天买菜花了 68」 | 前天 · 支出 ¥68 · **餐饮 / 食材买菜** · 对象：自己 |
+| 「昨天打车 25，今天买咖啡 18」 | 自动拆成 **2 笔**，分别归入交通与餐饮并填好对应日期 |
+| 「发工资 8500」 | 今天 · 收入 ¥8500 · **工资** |
+| 「支付宝转微信 500」 | 今天 · 转账 ¥500 · **账户互转** |
+
+- **边说边出字，不再干等**：说话过程中实时预览识别文字，松手立刻展示识别原文与解析进度，听错随时点「取消」。
+- **三种顺手记法**：首页按住说话、打字一句话解析、手动填表记账；也支持在桌面添加**小组件**或在下拉控制中心放一个**快捷开关**，出门随手记一笔。
+- **确认再入账**：AI 解析完先弹出半屏确认单，金额、分类、日期、对象、账户都能一键微调，确认后才写入账本。
+
+---
+
+## 一本够用多年的家庭账本
+
+- **明细 + 日历双视图**：按天看清花销，支持搜索备注与原文、左滑删除、点开补录修改。
+- **按「给谁花」记清楚**：内置「自己、儿子、女儿、妈妈、爸爸」等使用对象与两级细分类，支持完全自定义，家里每人花了多少一目了然。
+- **多维度统计**：按月 / 按年切换，从**一级分类、二级分类、使用对象**三个视角查看消费构成与收支趋势。
+- **资产与日常管理**：多账本、多账户与互转、月度预算提醒、周期固定账单、多币种汇率换算、报销标记、拍照/相册附小票。
+- **可选支付通知辅助**（默认关闭）：开启后可识别微信 / 支付宝支付通知，只生成待确认草稿，绝不偷偷自动入账。
+
+---
+
+## 三款端侧模型怎么选？
+
+App 安装包本身很轻量（不含大模型文件），装好后在 **「设置 → 端侧 AI 模型」** 里从魔搭社区一键下载语音模型和一款对话模型（支持断点续传），下完后日常记账 **100% 离线**。
+
+| 模型 | 大小 | 特点 | 适合谁 |
+|---|---:|---|---|
+| **MiniCPM5-2B**（推荐） | 约 1.56 GB | 准确度高，连续记账响应快，综合最稳 | **绝大多数手机首选** |
+| **Gemma 4 E2B**（高准确） | 约 2.9 GB | 复杂口语与细分类理解最强 | 大内存 / 旗舰机型 |
+| **Qwen3.5 0.8B**（轻量） | 约 0.6 GB | 体积小、下载快、省内存 | 存储紧张或较老机型 |
+
+> **不想在手机里放本地模型？**
+> 也可以在 **「设置 → 云端大模型」** 切换到云端模式，填入你自己的 OpenAI 兼容接口地址、API Key 和模型名即可使用，并支持就地「测试解析」。
+
+---
+
+## 隐私与数据，完全归你所有
+
+- **零注册、零登录、零广告**：装上就能用，账本只存在你自己的手机里。
+- **启动解锁（跟随手机锁屏）**：默认开启。冷启动或切到后台离开超过 1 分钟再回来时，自动调用手机指纹 / 人脸或锁屏密码验证；如果你的手机本身没设锁屏，会自动跳过不打扰。可在「设置 → 安全与隐私」随时开关。
+- **随时带走你的数据**：支持一键导出 **CSV 表格**（Excel 直接打开不乱码）、完整 **JSON 备份与恢复**，以及配置 **WebDAV（如坚果云）** 定期自动备份。
+
+---
+
+## 三步快速上手
+
+1. **下载安装**：前往 [GitHub Releases](https://github.com/dota2015/offline-voice-bookkeeping/releases/latest) 下载最新的 `offline-voice-bookkeeping-*.apk` 并安装（支持 Android 8.0 及以上；老版本直接覆盖安装，已下载的模型和账本都会保留）。
+2. **准备模型**：打开「设置 → 端侧 AI 模型」，下载语音识别模型和推荐的 **MiniCPM5-2B**（或配置云端大模型）。
+3. **开始记账**：回到首页，按住底部红色 **「按住说话」** 按钮说一句「今天午饭 28」，看一眼确认单点保存就完成了。
+
+---
+
+<details>
+<summary><b>开发者：从源码构建与测试</b></summary>
+
+- 环境要求：JDK 17、Android SDK 35、NDK 27、CMake 3.22.1（`minSdk 26` / `targetSdk 35`）。
+- 技术栈：Kotlin、Jetpack Compose (Material 3)、Room、DataStore、WorkManager、Glance、AndroidX Biometric、Sherpa-ONNX（SenseVoice-Small INT8）、`llama.cpp` JNI（GBNF 约束解码 + KV 前缀缓存复用）。
 
 ```bash
-./gradlew :app:assembleDebug
+# 运行全部单元测试与 UI 测试
 ./gradlew :app:testDebugUnitTest
-```
 
-Debug APK 输出：`app/build/outputs/apk/debug/app-debug.apk`
+# 拉取固定版本 llama.cpp（NDK 构建原生推理库所需）
+bash scripts/fetch_llama_cpp.sh
 
-Debug 包使用仓库内固定开发签名 `app/signing/xiajie-dev.jks`（alias `xiajie`）。这是方便真机覆盖升级的开发证书，不是应用商店发布证书。只要签名不变，后续 `v1.0.2`、`v1.0.3`、`v1.0.4` 都可以直接覆盖安装，已下载到 `files/models/` 的 SenseVoice 与 MiniCPM5-2B 会保留，无需重新下载。
+# 构建瘦身 Debug APK（输出：app/build/outputs/apk/debug/app-debug.apk）
+./gradlew :app:assembleDebug
 
-也可直接从 [GitHub Releases](https://github.com/dota2015/offline-voice-bookkeeping/releases) 下载已编译的瘦身 APK（约 60 MB，不含模型权重）。安装后在 App 内从魔搭社区下载 SenseVoice 与 MiniCPM5-2B。
-
-发布新版本时打 tag 并推送，GitHub Actions 会自动测试、编译并把 APK 发到 Releases：
-
-```bash
-git tag -a v1.0.1 -m "v1.0.1"
-git push origin v1.0.1
-```
-
-也可在仓库 Actions 页面手动运行 `Release APK`，输入版本号并选择是否发布。
-
-如需打离线整包（把权重放进 APK assets），再执行：
-
-```bash
-bash scripts/fetch_models.sh
-# 或
+# 可选：打内置模型权重的离线整包
 ./gradlew fetchBundledModels
 ./gradlew :app:assembleDebug
 ```
 
-`scripts/fetch_models.sh` 只从魔搭社区拉取模型文件。
+- 仓库内置开发签名 `app/signing/xiajie-dev.jks`，便于真机覆盖安装测试。
+- 推送 `v*` 标签会自动触发 [`.github/workflows/release-apk.yml`](.github/workflows/release-apk.yml) 编译真实 `llama.cpp` 并发布 Release APK 与 `.sha256` 校验文件。
 
-安装 NDK 后，Gradle 会先执行 `scripts/fetch_llama_cpp.sh`，拉取固定版本 **llama.cpp v1.2.0**（含 MiniCPM5 `tokenizer.ggml.pre=minicpm5` 支持），再把真实推理引擎静态链接进 `libyimi_llama.so`。CMake 在找不到 llama.cpp 时会直接失败，不再编译只能返回空结果的桩库。
-
-## 端侧 llama.cpp 推理
-
-```bash
-bash scripts/fetch_llama_cpp.sh
-./gradlew :app:assembleDebug
-```
-
-构建会：
-
-- `add_subdirectory(llama.cpp)`
-- 关闭 OpenMP / CURL / examples
-- 静态链接 `llama`，启用 GBNF sampler
-- 用 mmap 加载 `filesDir/models/llm/MiniCPM5-2B-Q4_K_M.gguf`
-
-MiniCPM5-2B 的 GGUF `general.architecture` 为 `llama`，分词器 pre 类型为 `minicpm5`，因此必须使用 b9354 之后的 llama.cpp。设置页提供「自检 / 测试解析」，可在真机上确认模型加载、推理耗时和「今天吃饭35。」的解析结果。
-
-内存策略：
-
-- 按下「按住说话」时异步预加载 GGUF，把加载时间藏进 2–3 秒说话窗口。
-- 解析并保存后启动 **30 秒空闲计时**，到期调用 `release()` / `llama_free`，降低后台被杀与 OOM 风险。
-
-## 接入 Sherpa-ONNX
-
-工程内置官方 Android AAR：`app/libs/sherpa-onnx-1.12.15.aar`（含 `libsherpa-onnx-jni.so` 与 Kotlin API）。若该文件缺失，可从 [sherpa-onnx v1.12.15](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.12.15) 重新下载。
-
-默认瘦身包不会把下列文件打进 APK。若已运行 `scripts/fetch_models.sh` 打离线整包，它们会以 **不压缩** 方式进入 assets，首次启动再解压到 `filesDir/models/`：
-
-```
-assets/models/asr/model.int8.onnx
-assets/models/asr/tokens.txt
-assets/models/llm/MiniCPM5-2B-Q4_K_M.gguf
-```
-
-已解压且大小匹配时会跳过。模型页对内置模型显示「已内置就绪」。瘦身包则显示「未下载」，由用户在 App 内下载。未下载 SenseVoice 或 MiniCPM5-2B 时，语音和自然语言解析会提示并跳转下载页；手动填表记账仍可用。
-
-如需升级 AAR：从 [sherpa-onnx Releases](https://github.com/k2-fsa/sherpa-onnx/releases) 下载新的 `sherpa-onnx-*.aar`，替换 `app/libs/` 中的文件，并同步修改 `SherpaOnnxAsrEngine` 所调用的 Kotlin API。
-
-## 下载或 adb push 模型
-
-默认流程是安装瘦身 APK 后，在 App 内从魔搭社区下载。`app/src/main/assets/models/` 已被 `.gitignore` 忽略，避免把大文件写入 Git 历史。
-
-### 应用内下载（默认）
-
-打开「设置 → 端侧 AI 模型」：
-
-- SenseVoice-Small INT8（约 228MB）
-- MiniCPM5-2B (Q4_K_M)（约 1.56GB）
-
-支持一键下载全部、实时进度（已下载 / 总大小、百分比、速率）、暂停后续传、失败重试、删除重下。下载写入 `.part` 临时文件，校验大小与 SHA-256 后原子重命名。模型下载统一使用魔搭社区。
-
-实测直连（HTTP 200，支持 `Range` / `Accept-Ranges: bytes`）：
-
-```bash
-# MiniCPM5-2B Q4_K_M，Content-Range 总大小 1561318368
-# SHA-256: ec2d5801640099e97d8d7e8003ad4d81f336e757811f03a26173dddf386602fd
-curl -I -L "https://www.modelscope.cn/models/OpenBMB/MiniCPM5-2B-GGUF/resolve/master/MiniCPM5-2B-Q4_K_M.gguf"
-
-# SenseVoice-Small INT8 单文件，避免手机端解压 tar.bz2
-curl -I -L "https://www.modelscope.cn/models/poloniumrock/SenseVoiceSmallOnnx/resolve/master/model.int8.onnx"
-curl -I -L "https://www.modelscope.cn/models/poloniumrock/SenseVoiceSmallOnnx/resolve/master/tokens.txt"
-```
-
-### adb push（推荐无网环境）
-
-内部目录 `filesDir` 对普通 adb 不可直接写，可推到应用外部目录，启动时会自动导入：
-
-```bash
-adb shell mkdir -p /sdcard/Android/data/com.yimi.ledger/files/models/asr
-adb shell mkdir -p /sdcard/Android/data/com.yimi.ledger/files/models/llm
-
-adb push model.int8.onnx /sdcard/Android/data/com.yimi.ledger/files/models/asr/
-adb push tokens.txt /sdcard/Android/data/com.yimi.ledger/files/models/asr/
-adb push MiniCPM5-2B-Q4_K_M.gguf /sdcard/Android/data/com.yimi.ledger/files/models/llm/
-```
-
-也可在已 root / `run-as` 环境下写入：
-
-```bash
-adb shell run-as com.yimi.ledger mkdir -p files/models/asr files/models/llm
-```
-
-然后重启应用，在「设置 → 端侧 AI 模型」确认状态为已就绪。
-
-## 使用说明
-
-1. 首页按住中央「按住说话」，松开后识别并弹出确认单。
-2. 也可在底部输入：`昨天打车25，今天买咖啡18`，点「解析」。
-3. 确认单支持改金额、收支、分类、日期、备注，可一次保存多笔。
-4. 桌面添加「霞姐记账」小组件，或在快捷设置中打开「霞姐记账」磁贴，进入轻量 `QuickVoiceActivity`。
-5. 统计页查看分类环形图、收支趋势和排行。
-6. 设置中导出 UTF-8 BOM CSV（Excel 友好），或配置坚果云 WebDAV：`https://dav.jianguoyun.com/dav/`。
-7. 支付通知监听默认关闭；开启后需授予系统「通知使用权」，仅弹出确认，不会自动入账。
-8. 首次安装瘦身包后，先在「设置 → 端侧 AI 模型」从魔搭社区下载权重；下载完成后语音与解析都在本机完成。
-
-## 单元测试覆盖
-
-- `DateReferenceBuilder`
-- `TransactionJsonParser`（多笔 JSON、残缺恢复、剥离 `<think>`）
-- `BookkeepingPrompt`（ChatML + 关闭思考模式）
-- `GbnfGrammar`（约束 MiniCPM 只输出记账 JSON）
-- `AccountResolver`（口述账户与转账识别）
-- `DateReferenceBuilder`（今天/昨天/上周等日期对照表）
-- `ModelLifecycleManager`（预加载 + 30 秒卸载）
-- `CsvExporter`
-- `PaymentNotificationParser`
-- `BundledModelInstaller`（内置资源检测、按大小跳过、尺寸变化后重新解压）
-- `ModelDownloader`（断点续传、主源失败切换备用源、SHA-256 校验、暂停保留 `.part`）
-- `ModelDownloadStatus`（未下载 / 下载中 / 暂停 / 失败 / 已就绪状态机）
-
-## 隐私
-
-账本、录音与模型推理均在本机完成。模型下载仅在用户主动点击时访问魔搭社区或备用源。WebDAV 仅在你填写服务器并主动备份/开启定期备份时才会联网。
+</details>

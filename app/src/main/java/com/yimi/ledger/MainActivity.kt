@@ -115,7 +115,12 @@ class MainActivity : FragmentActivity() {
         }
         handleConfirmIntent(intent)
         setContent {
-            YimiTheme {
+            val initialThemeId = remember { container.settings.getThemeStyleSync() }
+            val appSettings by container.settings.settings.collectAsState(
+                initial = com.yimi.ledger.data.AppSettings(themeStyle = initialThemeId),
+            )
+            val themeStyle = com.yimi.ledger.ui.theme.AppThemeStyle.fromId(appSettings.themeStyle)
+            YimiTheme(style = themeStyle) {
                 if (!unlocked) {
                     AppLockScreen(
                         errorMessage = lockError,
@@ -139,7 +144,6 @@ class MainActivity : FragmentActivity() {
                 }
                 val init by container.modelManager.initState.collectAsState()
                 val modelStates by container.modelManager.states.collectAsState()
-                val appSettings by container.settings.settings.collectAsState(initial = com.yimi.ledger.data.AppSettings())
                 val accounts by container.books.observeAccounts().collectAsState(initial = emptyList())
                 val categoryRows by container.books.observeCategories().collectAsState(initial = emptyList())
                 val usageObjects by container.books.observeUsageObjects().collectAsState(initial = emptyList())
@@ -175,8 +179,8 @@ class MainActivity : FragmentActivity() {
                     return@YimiTheme
                 }
                 val navColors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = ExpenseRed,
-                    selectedTextColor = ExpenseRed,
+                    selectedIconColor = com.yimi.ledger.ui.theme.BrandAccent,
+                    selectedTextColor = com.yimi.ledger.ui.theme.BrandAccent,
                     indicatorColor = Color.Transparent,
                     unselectedIconColor = InkSecondary,
                     unselectedTextColor = InkSecondary,
@@ -249,7 +253,10 @@ class MainActivity : FragmentActivity() {
                             Overlay.CATEGORY -> CategoryScreen(onBack = { overlay = null })
                             Overlay.RECURRING -> RecurringScreen(onBack = { overlay = null })
                             Overlay.CURRENCY -> CurrencyScreen(onBack = { overlay = null })
-                            Overlay.USAGE_OBJECTS -> UsageObjectScreen(onBack = { overlay = null })
+                            Overlay.USAGE_OBJECTS -> UsageObjectScreen(
+                                onBack = { overlay = null },
+                                onExternalPickerStart = { exemptFromRelock = true },
+                            )
                             null -> when (tab) {
                                 Tab.HOME -> HomeScreen(
                                     homeViewModel = homeViewModel,
@@ -261,7 +268,10 @@ class MainActivity : FragmentActivity() {
                                     onOpenBudget = { openOverlay(Overlay.BUDGET) },
                                     accounts = accounts,
                                 )
-                                Tab.STATS -> StatsScreen(statsViewModel)
+                                Tab.STATS -> StatsScreen(
+                                    viewModel = statsViewModel,
+                                    onOpenUsageObjects = { openOverlay(Overlay.USAGE_OBJECTS) },
+                                )
                                 Tab.ASSETS -> AssetsScreen()
                                 Tab.SETTINGS -> SettingsScreen(
                                     onOpenModels = { openOverlay(Overlay.MODELS) },

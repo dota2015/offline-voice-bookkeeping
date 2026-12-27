@@ -114,21 +114,10 @@ fun HomeScreen(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     Box(Modifier.fillMaxSize().background(Bg)) {
-        // C 方案顶部的暖色弧面，让首页和明细列表从第一屏就有生活化层次。
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(132.dp)
-                .background(
-                    Brush.horizontalGradient(listOf(Color(0xFFFFF8F0), Color(0xFFFFE5D1), Color(0xFFFFF8F0))),
-                    RoundedCornerShape(bottomStart = 96.dp, bottomEnd = 96.dp),
-                ),
-        )
-        LifestyleFlower(
-            Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 54.dp)
-                .size(54.dp),
+        val palette = com.yimi.ledger.ui.theme.CurrentPalette
+        com.yimi.ledger.ui.theme.HomeHeaderBackdrop(
+            style = palette.style,
+            modifier = Modifier.align(Alignment.TopCenter),
         )
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(12.dp))
@@ -138,8 +127,8 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    Text("霞姐记账", color = Ink, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-                    Text(home.currentLedgerName, color = InkTertiary, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                    Text("霞姐记账", color = palette.headerTitleColor, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                    Text(home.currentLedgerName, color = palette.headerSubtitleColor, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
                 }
                 Text(
                     if (home.calendarMode) "列表" else "日历",
@@ -266,7 +255,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .shadow(10.dp, RoundedCornerShape(999.dp), ambientColor = Color(0x22111827), spotColor = Color(0x33111827))
                         .clip(RoundedCornerShape(999.dp))
-                        .background(ExpenseRed)
+                        .background(com.yimi.ledger.ui.theme.BrandAccent)
                         .pointerInput(asrReady, llmReady) {
                             detectTapGestures(
                                 onPress = {
@@ -300,7 +289,7 @@ fun HomeScreen(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Outlined.Keyboard, contentDescription = "文字记账", tint = ExpenseRed)
+                    Icon(Icons.Outlined.Keyboard, contentDescription = "文字记账", tint = com.yimi.ledger.ui.theme.BrandAccent)
                 }
                 Box(
                     Modifier
@@ -311,7 +300,7 @@ fun HomeScreen(
                         .clickable { voiceViewModel.openManualForm() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Outlined.Add, contentDescription = "手动新增", tint = ExpenseRed)
+                    Icon(Icons.Outlined.Add, contentDescription = "手动新增", tint = com.yimi.ledger.ui.theme.BrandAccent)
                 }
             }
             voice.error?.let {
@@ -467,21 +456,6 @@ fun HomeScreen(
                 },
             )
         }
-    }
-}
-
-@Composable
-private fun LifestyleFlower(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val stem = Color(0xFF839E3E)
-        drawLine(stem, Offset(size.width * .5f, size.height), Offset(size.width * .5f, size.height * .38f), 3.dp.toPx())
-        drawLine(stem, Offset(size.width * .5f, size.height * .68f), Offset(size.width * .28f, size.height * .5f), 2.dp.toPx())
-        drawLine(stem, Offset(size.width * .5f, size.height * .58f), Offset(size.width * .75f, size.height * .4f), 2.dp.toPx())
-        val petal = Color(0xFFF39A32)
-        drawCircle(petal, size.minDimension * .13f, Offset(size.width * .5f, size.height * .25f))
-        drawCircle(petal, size.minDimension * .13f, Offset(size.width * .38f, size.height * .18f))
-        drawCircle(petal, size.minDimension * .13f, Offset(size.width * .62f, size.height * .18f))
-        drawCircle(Color(0xFFF06B57), size.minDimension * .07f, Offset(size.width * .5f, size.height * .18f))
     }
 }
 

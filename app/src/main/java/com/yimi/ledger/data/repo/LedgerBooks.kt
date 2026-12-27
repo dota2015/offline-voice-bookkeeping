@@ -150,10 +150,27 @@ class LedgerBooks(private val db: AppDatabase) {
     suspend fun saveUsageObject(entity: UsageObjectEntity) {
         val clean = entity.copy(name = entity.name.trim())
         if (clean.name.isBlank()) return
-        if (clean.id == 0L) db.usageObjectDao().insert(clean) else db.usageObjectDao().update(clean)
+        val existingAll = db.usageObjectDao().getAll()
+        val existing = if (clean.id != 0L) {
+            existingAll.firstOrNull { it.id == clean.id }
+        } else {
+            existingAll.firstOrNull { it.name == clean.name }
+        }
+        if (existing != null) {
+            if (existing.avatarPath != clean.avatarPath) {
+                com.yimi.ledger.backup.AvatarStore.deleteIfLocalPhoto(existing.avatarPath)
+            }
+            db.usageObjectDao().update(clean.copy(id = existing.id, createdAt = existing.createdAt))
+        } else {
+            db.usageObjectDao().insert(clean)
+        }
     }
 
-    suspend fun deleteUsageObject(id: Long) = db.usageObjectDao().deleteById(id)
+    suspend fun deleteUsageObject(id: Long) {
+        val existing = db.usageObjectDao().getAll().firstOrNull { it.id == id }
+        com.yimi.ledger.backup.AvatarStore.deleteIfLocalPhoto(existing?.avatarPath)
+        db.usageObjectDao().deleteById(id)
+    }
 
     suspend fun replaceAll(
         ledgers: List<LedgerEntity>,

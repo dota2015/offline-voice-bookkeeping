@@ -23,7 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.yimi.ledger.ui.theme.ExpenseRed
+import com.yimi.ledger.ui.theme.BrandAccent
 import com.yimi.ledger.ui.theme.FillMuted
 import com.yimi.ledger.ui.theme.Hairline
 import com.yimi.ledger.ui.theme.Ink
@@ -76,14 +76,14 @@ fun VoiceLivePanel(
                     CircularProgressIndicator(
                         modifier = Modifier.size(14.dp),
                         strokeWidth = 2.dp,
-                        color = ExpenseRed,
+                        color = BrandAccent,
                     )
                 } else {
                     Box(
                         Modifier
                             .size(8.dp)
                             .clip(CircleShape)
-                            .background(ExpenseRed),
+                            .background(BrandAccent),
                     )
                 }
                 Text(
