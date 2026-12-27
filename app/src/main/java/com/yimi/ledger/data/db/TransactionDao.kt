@@ -20,6 +20,13 @@ data class CategoryTotal(
     val count: Int,
 )
 
+data class DimensionTotal(
+    val label: String,
+    val type: String,
+    val total: Double,
+    val count: Int,
+)
+
 data class DailyTotal(
     val date: String,
     val expense: Double,
@@ -123,6 +130,58 @@ interface TransactionDao {
         """,
     )
     fun observeYearCategoryBreakdown(ledgerId: Long, yearPrefix: String): Flow<List<CategoryTotal>>
+
+    @Query(
+        """
+        SELECT COALESCE(NULLIF(detailCategory, ''), '待归类') AS label, type,
+               COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count
+        FROM transactions
+        WHERE ledgerId = :ledgerId AND date LIKE :monthPrefix || '%' AND pendingPost = 0
+          AND type != 'transfer'
+        GROUP BY label, type
+        ORDER BY total DESC
+        """,
+    )
+    fun observeDetailBreakdown(ledgerId: Long, monthPrefix: String): Flow<List<DimensionTotal>>
+
+    @Query(
+        """
+        SELECT COALESCE(NULLIF(subcategory, ''), '自己') AS label, type,
+               COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count
+        FROM transactions
+        WHERE ledgerId = :ledgerId AND date LIKE :monthPrefix || '%' AND pendingPost = 0
+          AND type != 'transfer'
+        GROUP BY label, type
+        ORDER BY total DESC
+        """,
+    )
+    fun observeUsageObjectBreakdown(ledgerId: Long, monthPrefix: String): Flow<List<DimensionTotal>>
+
+    @Query(
+        """
+        SELECT COALESCE(NULLIF(detailCategory, ''), '待归类') AS label, type,
+               COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count
+        FROM transactions
+        WHERE ledgerId = :ledgerId AND date LIKE :yearPrefix || '%' AND pendingPost = 0
+          AND type != 'transfer'
+        GROUP BY label, type
+        ORDER BY total DESC
+        """,
+    )
+    fun observeYearDetailBreakdown(ledgerId: Long, yearPrefix: String): Flow<List<DimensionTotal>>
+
+    @Query(
+        """
+        SELECT COALESCE(NULLIF(subcategory, ''), '自己') AS label, type,
+               COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count
+        FROM transactions
+        WHERE ledgerId = :ledgerId AND date LIKE :yearPrefix || '%' AND pendingPost = 0
+          AND type != 'transfer'
+        GROUP BY label, type
+        ORDER BY total DESC
+        """,
+    )
+    fun observeYearUsageObjectBreakdown(ledgerId: Long, yearPrefix: String): Flow<List<DimensionTotal>>
 
     @Query(
         """

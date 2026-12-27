@@ -30,6 +30,14 @@ class TransactionRepository(
 
     fun observeYearCategoryBreakdown(yearPrefix: String, ledgerId: Long = DefaultCatalog.DEFAULT_LEDGER_ID) =
         dao.observeYearCategoryBreakdown(ledgerId, yearPrefix)
+    fun observeDetailBreakdown(monthPrefix: String, ledgerId: Long = DefaultCatalog.DEFAULT_LEDGER_ID) =
+        dao.observeDetailBreakdown(ledgerId, monthPrefix)
+    fun observeUsageObjectBreakdown(monthPrefix: String, ledgerId: Long = DefaultCatalog.DEFAULT_LEDGER_ID) =
+        dao.observeUsageObjectBreakdown(ledgerId, monthPrefix)
+    fun observeYearDetailBreakdown(yearPrefix: String, ledgerId: Long = DefaultCatalog.DEFAULT_LEDGER_ID) =
+        dao.observeYearDetailBreakdown(ledgerId, yearPrefix)
+    fun observeYearUsageObjectBreakdown(yearPrefix: String, ledgerId: Long = DefaultCatalog.DEFAULT_LEDGER_ID) =
+        dao.observeYearUsageObjectBreakdown(ledgerId, yearPrefix)
 
     fun search(query: String, ledgerId: Long = DefaultCatalog.DEFAULT_LEDGER_ID) = dao.search(ledgerId, query)
     fun observeAll() = dao.observeAll()

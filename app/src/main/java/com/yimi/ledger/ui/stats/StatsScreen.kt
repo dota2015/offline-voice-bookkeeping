@@ -2,6 +2,7 @@ package com.yimi.ledger.ui.stats
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +62,7 @@ fun StatsScreen(viewModel: StatsViewModel) {
     val state by viewModel.state.collectAsState()
     val expenseMode = state.mode == StatsMode.EXPENSE
     val accent = if (expenseMode) ExpenseRed else IncomeGreen
+    val rows = state.breakdown
     Column(
         Modifier
             .fillMaxSize()
@@ -96,16 +98,17 @@ fun StatsScreen(viewModel: StatsViewModel) {
                 onRight = { viewModel.setMode(StatsMode.INCOME) },
             )
         }
+        DimensionToggle(state.dimension, viewModel::setDimension)
         Spacer(Modifier.height(12.dp))
         YimiCard {
-            Text("分类占比", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 16.sp)
+            Text(dimensionTitle(state.dimension) + "占比", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 16.sp)
             Box(
                 Modifier.fillMaxWidth().height(146.dp).padding(top = 2.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 DonutChart(
-                    values = state.categories.map { it.total.toFloat() },
-                    colors = state.categories.map { categoryAccent(it.category) },
+                    values = rows.map { it.total.toFloat() },
+                    colors = rows.mapIndexed { index, item -> if (state.dimension == StatsDimension.CATEGORY) categoryAccent(item.label) else ChartPalette[index % ChartPalette.size] },
                     modifier = Modifier.size(140.dp),
                 )
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -114,7 +117,7 @@ fun StatsScreen(viewModel: StatsViewModel) {
                 }
             }
             Column(Modifier.padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                state.categories.chunked(2).forEach { row ->
+                rows.chunked(2).forEach { row ->
                     Row(Modifier.fillMaxWidth()) {
                         row.forEach { item ->
                             Row(
@@ -125,10 +128,10 @@ fun StatsScreen(viewModel: StatsViewModel) {
                                     Modifier
                                         .size(8.dp)
                                         .clip(CircleShape)
-                                        .background(categoryAccent(item.category)),
+                                        .background(if (state.dimension == StatsDimension.CATEGORY) categoryAccent(item.label) else ChartPalette[rows.indexOf(item) % ChartPalette.size]),
                                 )
                                 Text(
-                                    item.category,
+                                    item.label,
                                     color = InkSecondary,
                                     fontSize = 12.sp,
                                     modifier = Modifier.padding(start = 6.dp),
@@ -174,25 +177,25 @@ fun StatsScreen(viewModel: StatsViewModel) {
         }
         Spacer(Modifier.height(10.dp))
         YimiCard {
-            Text("分类排行", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 16.sp)
-            if (state.categories.isEmpty()) {
+            Text(dimensionTitle(state.dimension) + "排行", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 16.sp)
+            if (rows.isEmpty()) {
                 Text(
                     if (expenseMode) "本月暂无支出" else "本月暂无收入",
                     color = InkSecondary,
                     modifier = Modifier.padding(top = 12.dp),
                 )
             }
-            state.categories.forEach { item ->
+            rows.forEachIndexed { index, item ->
                 val pct = if (state.activeTotal <= 0) 0f else (item.total / state.activeTotal).toFloat()
                 Row(
                     Modifier.fillMaxWidth().padding(top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CategoryBadge(item.category)
+                    CategoryBadge(if (state.dimension == StatsDimension.CATEGORY) item.label else "其他")
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(item.category, fontWeight = FontWeight.SemiBold, color = Ink)
+                            Text(item.label, fontWeight = FontWeight.SemiBold, color = Ink)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     moneyYuan(item.total),
@@ -221,7 +224,7 @@ fun StatsScreen(viewModel: StatsViewModel) {
                                     .fillMaxWidth(pct.coerceIn(0f, 1f))
                                     .height(6.dp)
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(categoryAccent(item.category)),
+                                .background(if (state.dimension == StatsDimension.CATEGORY) categoryAccent(item.label) else ChartPalette[index % ChartPalette.size]),
                             )
                         }
                     }
@@ -230,6 +233,40 @@ fun StatsScreen(viewModel: StatsViewModel) {
         }
         Spacer(Modifier.height(16.dp))
     }
+}
+
+@Composable
+private fun DimensionToggle(
+    selected: StatsDimension,
+    onSelect: (StatsDimension) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(999.dp)).background(com.yimi.ledger.ui.theme.QuoteFill).padding(3.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        listOf(
+            StatsDimension.CATEGORY to "一级分类",
+            StatsDimension.DETAIL_CATEGORY to "二级分类",
+            StatsDimension.USAGE_OBJECT to "使用对象",
+        ).forEach { (dimension, label) ->
+            Text(
+                label,
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(999.dp))
+                    .background(if (selected == dimension) Ink else Color.Transparent)
+                    .clickable { onSelect(dimension) }.padding(vertical = 7.dp),
+                color = if (selected == dimension) Color.White else InkSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+    }
+}
+
+private fun dimensionTitle(dimension: StatsDimension): String = when (dimension) {
+    StatsDimension.CATEGORY -> "分类"
+    StatsDimension.DETAIL_CATEGORY -> "二级分类"
+    StatsDimension.USAGE_OBJECT -> "使用对象"
 }
 
 private fun visibleTrendDays(month: YearMonth, daily: List<com.yimi.ledger.data.db.DailyTotal>): List<com.yimi.ledger.data.db.DailyTotal> {

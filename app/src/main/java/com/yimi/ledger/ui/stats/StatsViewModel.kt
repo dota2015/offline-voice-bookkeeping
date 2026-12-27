@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.yimi.ledger.data.db.CategoryTotal
 import com.yimi.ledger.data.db.DailyTotal
+import com.yimi.ledger.data.db.DimensionTotal
 import com.yimi.ledger.di.AppContainer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,12 +17,15 @@ import java.time.YearMonth
 
 enum class StatsMode { EXPENSE, INCOME }
 enum class StatsRange { MONTH, YEAR }
+enum class StatsDimension { CATEGORY, DETAIL_CATEGORY, USAGE_OBJECT }
 
 data class StatsUiState(
     val month: YearMonth = YearMonth.now(),
     val mode: StatsMode = StatsMode.EXPENSE,
     val range: StatsRange = StatsRange.MONTH,
+    val dimension: StatsDimension = StatsDimension.CATEGORY,
     val categories: List<CategoryTotal> = emptyList(),
+    val breakdown: List<DimensionTotal> = emptyList(),
     val daily: List<DailyTotal> = emptyList(),
     val yearly: List<com.yimi.ledger.data.db.MonthTotal> = emptyList(),
     val expenseTotal: Double = 0.0,
@@ -35,23 +39,43 @@ class StatsViewModel(container: AppContainer) : ViewModel() {
     private val month = MutableStateFlow(YearMonth.now())
     private val mode = MutableStateFlow(StatsMode.EXPENSE)
     private val range = MutableStateFlow(StatsRange.MONTH)
+    private val dimension = MutableStateFlow(StatsDimension.CATEGORY)
     private val ledgerId = container.settings.settings
 
+    private val breakdown = combine(month, range, dimension, ledgerId) { ym, currentRange, currentDimension, settings ->
+        Quad(ym, currentRange, currentDimension, settings.currentLedgerId)
+    }.flatMapLatest { (ym, currentRange, currentDimension, id) ->
+        when {
+            currentDimension == StatsDimension.CATEGORY && currentRange == StatsRange.YEAR -> container.repository.observeYearCategoryBreakdown(ym.year.toString(), id)
+                .let { flow -> kotlinx.coroutines.flow.flow { flow.collect { rows -> emit(rows.map { DimensionTotal(it.category, it.type, it.total, it.count) }) } } }
+            currentDimension == StatsDimension.CATEGORY -> container.repository.observeCategoryBreakdown(ym.toString(), id)
+                .let { flow -> kotlinx.coroutines.flow.flow { flow.collect { rows -> emit(rows.map { DimensionTotal(it.category, it.type, it.total, it.count) }) } } }
+            currentDimension == StatsDimension.DETAIL_CATEGORY && currentRange == StatsRange.YEAR -> container.repository.observeYearDetailBreakdown(ym.year.toString(), id)
+            currentDimension == StatsDimension.DETAIL_CATEGORY -> container.repository.observeDetailBreakdown(ym.toString(), id)
+            currentRange == StatsRange.YEAR -> container.repository.observeYearUsageObjectBreakdown(ym.year.toString(), id)
+            else -> container.repository.observeUsageObjectBreakdown(ym.toString(), id)
+        }
+    }
+
+    private val controls = combine(month, mode, range, dimension) { ym, currentMode, currentRange, currentDimension ->
+        StatsControls(ym, currentMode, currentRange, currentDimension)
+    }
+
     val state = combine(
-        month,
-        mode,
-        range,
+        controls,
         combine(month, ledgerId) { ym, settings -> ym to settings.currentLedgerId }
             .flatMapLatest { (ym, id) -> container.repository.observeCategoryBreakdown(ym.toString(), id) },
         combine(month, ledgerId) { ym, settings -> ym to settings.currentLedgerId }
             .flatMapLatest { (ym, id) -> container.repository.observeDailyTrend(ym.toString(), id) },
-    ) { ym, currentMode, currentRange, cats, daily ->
-        StatsUiState(month = ym, mode = currentMode, range = currentRange, daily = fillMonth(ym, daily))
+        breakdown,
+    ) { controls, cats, daily, dimensionRows ->
+        StatsUiState(month = controls.month, mode = controls.mode, range = controls.range, dimension = controls.dimension, daily = fillMonth(controls.month, daily))
             .let { base ->
                 val expenseCats = cats.filter { it.type == "expense" }
                 val incomeCats = cats.filter { it.type == "income" }
                 base.copy(
-                    categories = if (currentMode == StatsMode.EXPENSE) expenseCats else incomeCats,
+                    categories = if (controls.mode == StatsMode.EXPENSE) expenseCats else incomeCats,
+                    breakdown = dimensionRows.filter { it.type == if (controls.mode == StatsMode.EXPENSE) "expense" else "income" },
                     expenseTotal = expenseCats.sumOf { it.total },
                     incomeTotal = incomeCats.sumOf { it.total },
                 )
@@ -100,6 +124,10 @@ class StatsViewModel(container: AppContainer) : ViewModel() {
         range.value = next
     }
 
+    fun setDimension(next: StatsDimension) {
+        dimension.value = next
+    }
+
     companion object {
         fun factory(container: AppContainer) = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -123,3 +151,11 @@ class StatsViewModel(container: AppContainer) : ViewModel() {
         }
     }
 }
+
+private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+private data class StatsControls(
+    val month: YearMonth,
+    val mode: StatsMode,
+    val range: StatsRange,
+    val dimension: StatsDimension,
+)

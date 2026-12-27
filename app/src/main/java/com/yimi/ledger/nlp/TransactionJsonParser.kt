@@ -72,7 +72,8 @@ class TransactionJsonParser(
         val date = normalizeDate(readString(obj, "date"), today)
         val note = readString(obj, "note").orEmpty()
         val rawObject = readString(obj, "subcategory").orEmpty().trim()
-        val subcategory = resolveUsageObject(rawObject, sourceText, usageObjects)
+        val objectResolution = resolveUsageObject(rawObject, sourceText, usageObjects, note)
+        val subcategory = objectResolution.value
         val rawDetailCategory = readString(obj, "detailCategory").orEmpty().trim()
         val catalogDetails = allowedDetails[category].orEmpty().ifEmpty {
             Categories.subcategoriesFor(category)
@@ -84,7 +85,8 @@ class TransactionJsonParser(
                     candidate in catalogDetails
                 )
         } ?: guessDetailCategory(category, sourceText ?: "$note ${readString(obj, "rawText").orEmpty()}", catalogDetails)
-        val safeNote = note.takeIf { sourceText == null || sharesText(it, sourceText) } ?: sourceText.orEmpty()
+        val sourceNote = note.takeIf { sourceText == null || sharesText(it, sourceText) } ?: sourceText.orEmpty()
+        val safeNote = cleanObjectFromNote(sourceNote, objectResolution.value)
         return ParsedTransaction(amount, type, category, date, safeNote, subcategory = subcategory, detailCategory = detailCategory).sanitized()
     }
 
@@ -182,20 +184,32 @@ class TransactionJsonParser(
         return items.filter { item -> SourceAmountExtractor.matches(sourceText, item.amount) }
     }
 
+    private data class ObjectResolution(val value: String, val noteHint: String = "")
+
     private fun resolveUsageObject(
         rawObject: String,
         sourceText: String?,
         usageObjects: List<String>,
-    ): String? {
-        if (sourceText == null) return rawObject.ifBlank { null }
-        if (rawObject.isNotBlank() && sourceText.contains(rawObject)) return rawObject
-        val mentioned = BookkeepingPrompt.selectUsageObjects(usageObjects)
-            .filter { it != "自己" && sourceText.contains(it) }
-            .distinct()
-        val specific = mentioned.filter { candidate ->
-            mentioned.none { other -> other.length > candidate.length && other.contains(candidate) }
+        note: String,
+    ): ObjectResolution {
+        val source = sourceText.orEmpty()
+        if (rawObject.isNotBlank() && (sourceText == null || source.contains(rawObject))) {
+            return ObjectResolution(rawObject)
         }
-        return specific.singleOrNull()
+        if (sourceText == null) return ObjectResolution(rawObject.ifBlank { "自己" })
+        val candidates = (BookkeepingPrompt.selectUsageObjects(usageObjects) + COMMON_OBJECTS)
+            .map { it.trim() }
+            .filter { it.isNotBlank() && it != "自己" && source.contains(it) }
+            .distinct()
+            .sortedWith(compareByDescending<String> { it.length }.thenBy { source.indexOf(it) })
+        return ObjectResolution(candidates.firstOrNull() ?: "自己", note)
+    }
+
+    private fun cleanObjectFromNote(note: String, objectValue: String): String {
+        if (note.isBlank() || objectValue.isBlank() || objectValue == "自己") return note.trim()
+        return note.replace("给$objectValue", "").replace(objectValue, "")
+            .replace(Regex("^[，,、：:。；;\\s]+|[，,、：:。；;\\s]+$"), "")
+            .trim()
     }
 
     private fun guessDetailCategory(
@@ -213,6 +227,11 @@ class TransactionJsonParser(
         private val OBJECT_REGEX = Regex("""\{[^{}]*\}""")
         private val AMOUNT_IN_TEXT = Regex("""\d+(?:\.\d+)?""")
         private val THINK_BLOCK = Regex("""<think>[\s\S]*?</think>""", RegexOption.IGNORE_CASE)
+        private val COMMON_OBJECTS = listOf(
+            "本人", "我", "妈妈", "母亲", "爸爸", "父亲", "爸", "妈", "儿子", "女儿", "孩子", "小孩",
+            "哥哥", "姐姐", "弟弟", "妹妹", "老公", "老婆", "妻子", "丈夫", "家人", "父母",
+            "爷爷", "奶奶", "外公", "外婆", "姥爷", "姥姥", "叔叔", "阿姨", "朋友", "同事",
+        )
 
         private fun sharesText(candidate: String, source: String): Boolean {
             val sourceChars = source.filter { it.isLetterOrDigit() }.toSet()
