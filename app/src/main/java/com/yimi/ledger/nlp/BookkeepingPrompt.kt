@@ -44,6 +44,7 @@ object BookkeepingPrompt {
             append(categoryLine)
             append("。\n")
             append("detailCategory 从对应一级分类的二级分类中选最匹配的一项，允许按语义归类，例如吃火锅可填聚餐请客、打车可填打车网约车；没有合适项则填空字符串。")
+            append("儿子、女儿、孩子、宝宝等对象购买玩具、童装或绘本时，一级分类优先使用母婴亲子，二级分类使用童装玩具。")
             if (subcategoryLine.isNotBlank()) {
                 append("二级分类：")
                 append(subcategoryLine)

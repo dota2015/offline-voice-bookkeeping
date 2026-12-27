@@ -64,11 +64,12 @@ class TransactionJsonParser(
             else -> Categories.TYPE_EXPENSE
         }
         val rawCategory = readString(obj, "category").orEmpty().ifBlank { "其他" }
-        val category = when {
+        val parsedCategory = when {
             type == Categories.TYPE_TRANSFER -> "转账"
             rawCategory in allowedCategories -> rawCategory
             else -> Categories.normalize(type, rawCategory)
         }
+        val category = parsedCategory
         val date = normalizeDate(readString(obj, "date"), today)
         val note = readString(obj, "note").orEmpty()
         val rawObject = readString(obj, "subcategory").orEmpty().trim()
@@ -230,6 +231,7 @@ class TransactionJsonParser(
         }?.let { return it }
         return Categories.guessSubcategory(category, text)
     }
+
 
     companion object {
         private val OBJECT_REGEX = Regex("""\{[^{}]*\}""")
