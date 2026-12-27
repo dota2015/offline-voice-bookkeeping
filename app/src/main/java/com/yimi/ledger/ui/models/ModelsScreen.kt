@@ -72,7 +72,7 @@ fun ModelsScreen(
             if (manager.bundledPresent()) {
                 "当前安装包已内置权重。首次启动会解压到本地；也可改为在线下载或自定义替换。"
             } else {
-            "默认安装包为瘦身版，不含模型权重。可在下方选择 Qwen3.5 0.8B、MiniCPM5-1B 或原有 MiniCPM5-2B。下载完成后，语音识别与记账全程离线。"
+            "默认安装包为瘦身版，不含模型权重。可在下方选择 MiniCPM5-2B、Gemma 4 E2B 或 Qwen3.5 0.8B。下载完成后，语音识别与记账全程离线。"
             },
             color = InkSecondary,
             modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),

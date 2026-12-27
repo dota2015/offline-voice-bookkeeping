@@ -82,9 +82,9 @@ import com.yimi.ledger.ui.theme.SurfaceWhite
 import com.yimi.ledger.ui.theme.TabularFigures
 import com.yimi.ledger.ui.theme.YimiCard
 import com.yimi.ledger.ui.theme.moneyYuan
+import com.yimi.ledger.ui.voice.VoiceLivePanel
 import com.yimi.ledger.ui.voice.VoicePhase
 import com.yimi.ledger.ui.voice.VoiceSessionViewModel
-import com.yimi.ledger.ui.voice.Waveform
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -254,19 +254,10 @@ fun HomeScreen(
                     .padding(bottom = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (voice.phase != VoicePhase.IDLE && voice.phase != VoicePhase.CONFIRM) {
-                Text(
-                    voice.statusText,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(SurfaceWhite)
-                        .border(1.dp, Hairline, RoundedCornerShape(20.dp))
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                    color = Ink,
-                    fontSize = 12.sp,
-                )
-                Waveform(amplitude = voice.amplitude, active = voice.phase == VoicePhase.LISTENING)
-            }
+            VoiceLivePanel(
+                state = voice,
+                onCancel = voiceViewModel::cancelActiveSession,
+            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),

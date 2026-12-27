@@ -43,10 +43,10 @@ object BookkeepingPrompt {
         val threeDaysAgoIso = dateTable.iso("大前天") ?: today.minusDays(3).toString()
         val todayWeekday = DateReferenceBuilder.WEEKDAY_LABELS[today.dayOfWeek.value - 1]
         val thisWeekLine = DateReferenceBuilder.WEEKDAY_LABELS.mapNotNull { label ->
-            dateTable.iso("本$label")?.let { "$label=${it.substring(5)}" }
+            dateTable.iso("本$label")?.let { "$label=$it" }
         }.joinToString(" ")
         val lastWeekLine = DateReferenceBuilder.WEEKDAY_LABELS.mapNotNull { label ->
-            dateTable.iso("上$label")?.let { "上$label=${it.substring(5)}" }
+            dateTable.iso("上$label")?.let { "$label=$it" }
         }.joinToString(" ")
 
         val categoryLine = categories
@@ -59,27 +59,25 @@ object BookkeepingPrompt {
         val subcategoryLine = formatSubcategories(subcategories)
 
         return buildString {
-            append("关闭思考，只输出 JSON 数组，不要输出解释或多余文字。\n")
-            append("将用户的记账话语解析为 JSON 数组，字段顺序固定为：date,note,usageObject,amount,type,category,detailCategory。\n")
-            append("严格遵守：\n")
-            append("1. 只解析用户消息里实际提到的账单，有几笔就输出几笔；禁止编造用户没有说出的金额、商品、对象或额外账单。\n")
-            append("2. amount 必须严格来自用户原话中的数字或中文金额（纯数字）。\n")
-            append("3. note 只写消费或收入事项本身（如买玩具、吃火锅、打车），不要包含日期、金额和人物对象；转账时 note 写清账户。\n")
-            append("4. usageObject 填写用户原话中出现的使用对象原词（谁用/给谁花），未提到对象则填空字符串\"\"。常用对象：")
+            append("关闭思考，只输出 JSON 数组（无空格），不要解释。\n")
+            append("字段顺序：date,note,usageObject,amount,type,category,detailCategory。\n")
+            append("1. 只解析用户消息里实际提到的账单，有几笔输出几笔、勿合并金额，禁止编造用户没有说出的金额或账单；amount 必须为纯数字（中文金额转数字）。\n")
+            append("2. note 只写消费/收入事项（如买玩具、吃火锅、打车），不含日期、金额和人物；转账写清账户。\n")
+            append("3. usageObject 仅填原话明确提到的人物对象，未提到具体人物一律填\"自己\"。常用对象：")
             append(objectLine)
             append("。\n")
-            append("5. type 为 expense（支出）、income（收入）或 transfer（转账）。\n")
-            append("6. category 必须使用下列名称：")
+            append("4. type：花钱消费一律为 expense；工资、奖金、收红包、报销退款、理财收益为 income；仅本人账户互转或还信用卡/花呗为 transfer。\n")
+            append("5. category 必须使用下列名称：")
             append(categoryLine)
-            append("。分类时结合使用对象和消费语义判断，不要机械按商品词归类：儿童相关消费归入母婴亲子，家庭日用和普通商品归入购物，学校培训和学习资料归入学习教育。\n")
-            append("7. detailCategory 必须从所选 category 对应的二级分类中选择语义最匹配的一项，没有合适项则填空字符串\"\"。")
+            append("。结合对象与语义归类：吃喝/买菜食材/奶茶水果归餐饮（勿因“买”归购物）；水电房租物业归居住；话费宽带归通讯；对象为儿子/女儿/孩子的玩具童装奶粉等归母婴亲子；培训学费文具归学习教育；日常百货归购物。\n")
+            append("6. detailCategory 从所选 category 对应二级分类中选语义最匹配的一项。")
             if (subcategoryLine.isNotBlank()) {
                 append("二级分类：")
                 append(subcategoryLine)
             }
             append('\n')
-            append("8. 日期参考（date 严格用 YYYY-MM-DD）：")
-            append("今天=$todayIso（$todayWeekday），昨天=$yesterdayIso，前天=$dayBeforeIso，大前天=$threeDaysAgoIso。")
+            append("7. 日期(YYYY-MM-DD)：")
+            append("今天=$todayIso($todayWeekday) 昨天=$yesterdayIso 前天=$dayBeforeIso 大前天=$threeDaysAgoIso。")
             if (thisWeekLine.isNotBlank()) {
                 append("本周：$thisWeekLine。")
             }

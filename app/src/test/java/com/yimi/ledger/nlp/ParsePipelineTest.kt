@@ -165,8 +165,8 @@ class ParsePipelineTest {
             output = """[{"date":"2026-12-26","note":"吃火锅","usageObject":"","amount":88,"type":"expense","category":"餐饮","detailCategory":"聚餐请客"}]""",
         )
         val lifecycle = ModelLifecycleManager(engine, CoroutineScope(Dispatchers.Unconfined))
-        val gemmaFile = ggufFile("gemma-4-2b-it-Q4_K_M.gguf")
-        val qwenFile = ggufFile("Qwen3.5-2B-Q4_K_M.gguf")
+        val gemmaFile = ggufFile("gemma-4-test.gguf")
+        val qwenFile = ggufFile("qwen3.5-test.gguf")
         var activeFile = gemmaFile
         val pipeline = ParsePipeline(
             l2 = L2SemanticParser(lifecycle),
@@ -177,15 +177,19 @@ class ParsePipelineTest {
         )
 
         val gemmaOutcome = pipeline.parse("吃火锅88", LocalDate.of(2026, 12, 26))
-        assertEquals("Gemma-4-2B", gemmaOutcome.engine)
+        assertEquals("gemma-4-test", gemmaOutcome.engine)
         assertTrue(engine.lastPrompt.startsWith("<|turn>system\n"))
         assertTrue(engine.lastPrompt.endsWith("<|turn>model\n<|channel>thought\n<channel|>"))
 
         activeFile = qwenFile
         val qwenOutcome = pipeline.parse("吃火锅88", LocalDate.of(2026, 12, 26))
-        assertEquals("Qwen3.5-2B", qwenOutcome.engine)
+        assertEquals("qwen3.5-test", qwenOutcome.engine)
         assertTrue(engine.lastPrompt.startsWith("<|im_start|>system\n"))
         assertTrue(!engine.lastPrompt.startsWith("<s>"))
+
+        assertEquals("Gemma-4-E2B", ParsePipeline.engineNameFor(java.io.File("gemma-4-E2B-it-Q4_K_M.gguf")))
+        assertEquals("Qwen3.5-0.8B", ParsePipeline.engineNameFor(java.io.File("Qwen3.5-0.8B-Q4_K_M.gguf")))
+        assertEquals("MiniCPM5-2B", ParsePipeline.engineNameFor(java.io.File("MiniCPM5-2B-Q4_K_M.gguf")))
     }
 
     @Test

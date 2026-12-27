@@ -151,7 +151,7 @@ class BookkeepingPromptTest {
         val prompt = BookkeepingPrompt.buildForModel(
             userText = "昨天打车25",
             dateTable = table,
-            modelPath = "/files/models/llm/Qwen3.5-2B-Q4_K_M.gguf",
+            modelPath = "/files/models/llm/Qwen3.5-0.8B-Q4_K_M.gguf",
             categories = roots,
             subcategories = defaultSubcategories,
         )

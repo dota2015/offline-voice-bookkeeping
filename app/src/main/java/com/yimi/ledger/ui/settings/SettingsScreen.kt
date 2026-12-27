@@ -101,6 +101,9 @@ fun SettingsScreen(
     var cloudUrl by remember(settings.cloudLlm.baseUrl) { mutableStateOf(settings.cloudLlm.baseUrl) }
     var cloudKey by remember(settings.cloudLlm.apiKey) { mutableStateOf(settings.cloudLlm.apiKey) }
     var cloudModel by remember(settings.cloudLlm.model) { mutableStateOf(settings.cloudLlm.model) }
+    var cloudStatus by remember { mutableStateOf("") }
+    var cloudStatusError by remember { mutableStateOf(false) }
+    var cloudTesting by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var webDavOpen by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -155,7 +158,7 @@ fun SettingsScreen(
             HairlineDivider()
             SettingsRow(
                 title = "下载与管理",
-                subtitle = "Qwen3.5 0.8B / 2B、Gemma 4 2B、MiniCPM5-1B、MiniCPM5-2B · 魔搭社区",
+                subtitle = "MiniCPM5-2B、Gemma 4 E2B、Qwen3.5 0.8B · 魔搭社区",
                 showChevron = true,
                 onClick = onOpenModels,
             )
@@ -199,31 +202,71 @@ fun SettingsScreen(
                         label = "保存云端配置",
                         onClick = {
                             scope.launch {
-                                app.container.settings.updateCloudLlm(CloudLlmConfig(cloudUrl.trim(), cloudKey.trim(), cloudModel.trim()))
-                                message = "云端模型配置已保存"
+                                val cfg = CloudLlmConfig(cloudUrl.trim(), cloudKey.trim(), cloudModel.trim())
+                                app.container.settings.updateCloudLlm(cfg)
+                                cloudStatusError = !cfg.isConfigured
+                                cloudStatus = if (cfg.isConfigured) {
+                                    "云端模型配置已保存（${cfg.model}）"
+                                } else {
+                                    "已保存，但请补全 Base URL、API Key 和模型名称"
+                                }
+                                android.widget.Toast.makeText(context, cloudStatus, android.widget.Toast.LENGTH_SHORT).show()
                             }
                         },
                         modifier = Modifier.weight(1f),
                         filled = false,
                     )
                     YimiButton(
-                        label = "测试解析",
+                        label = if (cloudTesting) "测试中…" else "测试解析",
                         onClick = {
                             scope.launch {
                                 val cfg = CloudLlmConfig(cloudUrl.trim(), cloudKey.trim(), cloudModel.trim())
                                 app.container.settings.updateCloudLlm(cfg)
-                                message = "正在测试云端模型…"
-                                val outcome = app.container.pipeline.parse("今天吃饭35。")
-                                message = if (outcome.items.isNotEmpty()) {
-                                    val first = outcome.items.first()
-                                    "云端测试成功（${outcome.inferMs ?: 0} ms）：${first.category}/${first.detailCategory} ¥${first.amount}"
-                                } else {
-                                    com.yimi.ledger.nlp.ParseFailure.message(outcome.fallbackReason, outcome.detail)
+                                if (!cfg.isConfigured) {
+                                    cloudStatusError = true
+                                    cloudStatus = "请先填写 Base URL、API Key 和模型名称"
+                                    android.widget.Toast.makeText(context, cloudStatus, android.widget.Toast.LENGTH_SHORT).show()
+                                    return@launch
+                                }
+                                cloudTesting = true
+                                cloudStatusError = false
+                                cloudStatus = "正在请求 ${cfg.model} 测试解析「今天吃饭35。」…"
+                                try {
+                                    val outcome = app.container.pipeline.parse("今天吃饭35。")
+                                    if (outcome.items.isNotEmpty()) {
+                                        val first = outcome.items.first()
+                                        cloudStatusError = false
+                                        cloudStatus = "测试成功（${outcome.inferMs ?: 0} ms）：${first.category} / ${first.detailCategory} ¥${first.amount}（${first.note}）"
+                                    } else {
+                                        cloudStatusError = true
+                                        cloudStatus = com.yimi.ledger.nlp.ParseFailure.message(outcome.fallbackReason, outcome.detail)
+                                    }
+                                } catch (t: Throwable) {
+                                    cloudStatusError = true
+                                    cloudStatus = "测试异常：${t.message ?: t.javaClass.simpleName}"
+                                } finally {
+                                    cloudTesting = false
+                                    android.widget.Toast.makeText(context, cloudStatus, android.widget.Toast.LENGTH_SHORT).show()
                                 }
                             }
                         },
                         modifier = Modifier.weight(1f),
                         filled = true,
+                        enabled = !cloudTesting,
+                    )
+                }
+                if (cloudStatus.isNotBlank()) {
+                    Text(
+                        cloudStatus,
+                        color = if (cloudStatusError) com.yimi.ledger.ui.theme.ExpenseRed else com.yimi.ledger.ui.theme.ReadyGreen,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp, bottom = 6.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (cloudStatusError) Color(0xFFFFF1F2) else com.yimi.ledger.ui.theme.ReadyGreenBg)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                     )
                 }
             }

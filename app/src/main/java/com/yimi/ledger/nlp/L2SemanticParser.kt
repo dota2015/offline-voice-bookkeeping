@@ -65,6 +65,7 @@ class L2SemanticParser(
             expenseCategories = expenseCategories,
             incomeCategories = incomeCategories,
             subcategories = effectiveDetails,
+            usageObjects = usageObjects,
         )
         onStage("加载模型")
         val loadStarted = System.currentTimeMillis()

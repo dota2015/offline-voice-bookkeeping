@@ -60,8 +60,12 @@ class GbnfGrammarTest {
         assertTrue(incomeRule.contains("\\\"工资\\\""))
         assertTrue(incomeRule.contains("\\\"奖金\\\""))
         assertFalse(incomeRule.contains("\\\"童装玩具\\\""))
+        val usageRule = lines.first { it.startsWith("usage-object ::=") }
+        assertTrue(usageRule.contains("\\\"自己\\\""))
+        assertTrue(usageRule.contains("\\\"女儿\\\""))
+        assertFalse(lines.any { it.startsWith("ws ::=") })
         val baseLines = GbnfGrammar.BOOKKEEPING.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-        for (prefix in listOf("number ::=", "date ::=", "string ::=", "ws ::=")) {
+        for (prefix in listOf("number ::=", "date ::=", "string ::=")) {
             assertTrue(
                 "mismatch for $prefix",
                 lines.first { it.startsWith(prefix) } == baseLines.first { it.startsWith(prefix) },

@@ -41,9 +41,9 @@ import com.yimi.ledger.ui.theme.Bg
 import com.yimi.ledger.ui.theme.Ink
 import com.yimi.ledger.ui.theme.SurfaceWhite
 import com.yimi.ledger.ui.theme.YimiTheme
+import com.yimi.ledger.ui.voice.VoiceLivePanel
 import com.yimi.ledger.ui.voice.VoicePhase
 import com.yimi.ledger.ui.voice.VoiceSessionViewModel
-import com.yimi.ledger.ui.voice.Waveform
 import kotlinx.coroutines.launch
 
 class QuickVoiceActivity : ComponentActivity() {
@@ -88,8 +88,14 @@ class QuickVoiceActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text("语音记一笔")
-                        Text(voice.statusText)
-                        Waveform(voice.amplitude, voice.phase == VoicePhase.LISTENING)
+                        if (voice.phase == VoicePhase.IDLE || voice.phase == VoicePhase.ERROR) {
+                            Text(voice.statusText)
+                        } else {
+                            VoiceLivePanel(
+                                state = voice,
+                                onCancel = voiceViewModel::cancelActiveSession,
+                            )
+                        }
                         Box(
                             Modifier
                                 .size(84.dp)

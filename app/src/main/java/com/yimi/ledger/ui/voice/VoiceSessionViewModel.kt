@@ -13,10 +13,12 @@ import com.yimi.ledger.data.model.ParseOutcome
 import com.yimi.ledger.data.model.ParsedTransaction
 import com.yimi.ledger.di.AppContainer
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 enum class VoicePhase {
@@ -39,12 +41,15 @@ class VoiceSessionViewModel(
     private val parseUtterance: suspend (String) -> ParseOutcome = { container.pipeline.parse(it) },
     private val llmReady: () -> Boolean = { container.modelManager.llmReady() },
     private val asrReady: () -> Boolean = { container.modelManager.asrReady() },
+    private val transcribeSamples: suspend (FloatArray) -> String = { container.asr.transcribe(it) },
 ) : ViewModel() {
     private val audio: AudioCapture = container.newAudioCapture()
     private val _state = MutableStateFlow(VoiceUiState())
     val state: StateFlow<VoiceUiState> = _state.asStateFlow()
 
     private var ampJob: Job? = null
+    private var liveAsrJob: Job? = null
+    private var recognizeJob: Job? = null
     private var preloadJob: Job? = null
     private var parseJob: Job? = null
     private var sessionGeneration = 0
@@ -75,7 +80,7 @@ class VoiceSessionViewModel(
         if (!asrReady()) {
             _state.value = _state.value.copy(
                 phase = VoicePhase.ERROR,
-                    error = "请先下载语音识别模型",
+                error = "请先下载语音识别模型",
                 statusText = "模型未就绪",
                 asrHint = "请先下载端侧模型",
                 needsModelDownload = true,
@@ -89,10 +94,12 @@ class VoiceSessionViewModel(
             return
         }
         discardUnconfirmed(unloadModel = false)
+        val generation = sessionGeneration
         viewModelScope.launch {
             _state.value = _state.value.copy(
                 phase = VoicePhase.WARMING,
                 statusText = "正在预热模型",
+                rawText = "",
                 error = null,
             )
             // 预热和录音并行，结束录音后会等待这个任务，避免首笔短句把加载时间误认为推理慢。
@@ -100,7 +107,16 @@ class VoiceSessionViewModel(
             preloadJob = viewModelScope.launch { container.pipeline.preloadLlm() }
             try {
                 audio.start(viewModelScope)
-                _state.value = _state.value.copy(phase = VoicePhase.LISTENING, statusText = "正在聆听")
+                if (generation != sessionGeneration) {
+                    audio.stop()
+                    return@launch
+                }
+                _state.value = _state.value.copy(
+                    phase = VoicePhase.LISTENING,
+                    statusText = "正在聆听",
+                    rawText = "",
+                )
+                startLivePreview(generation)
             } catch (t: Throwable) {
                 _state.value = _state.value.copy(
                     phase = VoicePhase.ERROR,
@@ -111,13 +127,52 @@ class VoiceSessionViewModel(
         }
     }
 
+    private fun startLivePreview(generation: Int) {
+        liveAsrJob?.cancel()
+        liveAsrJob = viewModelScope.launch {
+            var lastSampleCount = 0
+            delay(LIVE_PREVIEW_INITIAL_DELAY_MS)
+            while (isActive && generation == sessionGeneration && _state.value.phase == VoicePhase.LISTENING) {
+                if (container.asr.availability().status == AsrStatus.READY) {
+                    val snapshot = audio.snapshotFloats()
+                    val grewEnough = snapshot.size - lastSampleCount >= LIVE_PREVIEW_STEP_SAMPLES
+                    if (snapshot.size >= LIVE_PREVIEW_MIN_SAMPLES &&
+                        snapshot.size <= LIVE_PREVIEW_MAX_SAMPLES &&
+                        grewEnough
+                    ) {
+                        lastSampleCount = snapshot.size
+                        val partial = runCatching { transcribeSamples(snapshot) }.getOrNull()?.trim().orEmpty()
+                        if (partial.isNotEmpty() &&
+                            generation == sessionGeneration &&
+                            _state.value.phase == VoicePhase.LISTENING
+                        ) {
+                            _state.value = _state.value.copy(rawText = partial)
+                        }
+                    }
+                }
+                delay(LIVE_PREVIEW_INTERVAL_MS)
+            }
+        }
+    }
+
     fun onPressEnd() {
         if (_state.value.phase != VoicePhase.LISTENING && _state.value.phase != VoicePhase.WARMING) return
+        liveAsrJob?.cancel()
+        liveAsrJob = null
         val samples = AudioCapture.shortsToFloats(audio.stop())
-        viewModelScope.launch {
-            _state.value = _state.value.copy(phase = VoicePhase.RECOGNIZING, statusText = "识别中", amplitude = 0f)
+        val previewText = _state.value.rawText
+        val generation = ++sessionGeneration
+        recognizeJob?.cancel()
+        recognizeJob = viewModelScope.launch {
+            _state.value = _state.value.copy(
+                phase = VoicePhase.RECOGNIZING,
+                statusText = if (previewText.isBlank()) "正在识别语音..." else "正在确认识别文字...",
+                amplitude = 0f,
+                rawText = previewText,
+            )
             val avail = container.asr.availability()
             if (avail.status != AsrStatus.READY) {
+                if (generation != sessionGeneration) return@launch
                 _state.value = _state.value.copy(
                     phase = VoicePhase.ERROR,
                     error = avail.message,
@@ -126,16 +181,75 @@ class VoiceSessionViewModel(
                 )
                 return@launch
             }
-            val text = runCatching { container.asr.transcribe(samples) }.getOrElse {
+            val text = runCatching { transcribeSamples(samples) }.getOrElse {
+                if (generation != sessionGeneration) return@launch
                 _state.value = _state.value.copy(
                     phase = VoicePhase.ERROR,
                     error = it.message,
                     statusText = "识别失败",
                 )
                 return@launch
+            }.trim()
+            if (generation != sessionGeneration) return@launch
+            if (text.isBlank()) {
+                _state.value = _state.value.copy(
+                    phase = VoicePhase.ERROR,
+                    statusText = "未听清",
+                    error = "未识别到语音内容，请按住说话重试",
+                    rawText = "",
+                )
+                return@launch
             }
+            // 识别文字立刻展示在界面上，不再等模型加载和解析完成才看到自己说了什么。
+            val waitingPreload = preloadJob?.isActive == true
+            _state.value = _state.value.copy(
+                phase = VoicePhase.PARSING,
+                statusText = if (waitingPreload) "已识别，正在加载模型..." else "正在智能解析...",
+                rawText = text,
+                drafts = emptyList(),
+                error = null,
+                needsModelDownload = false,
+            )
             preloadJob?.join()
             preloadJob = null
+            if (generation != sessionGeneration) return@launch
+            parseText(text)
+        }
+    }
+
+    internal fun recognizeAndParseForTests(samples: FloatArray, awaitPreload: suspend () -> Unit = {}) {
+        val generation = ++sessionGeneration
+        recognizeJob?.cancel()
+        recognizeJob = viewModelScope.launch {
+            _state.value = _state.value.copy(
+                phase = VoicePhase.RECOGNIZING,
+                statusText = "正在识别语音...",
+                amplitude = 0f,
+            )
+            val text = runCatching { transcribeSamples(samples) }.getOrElse {
+                _state.value = _state.value.copy(phase = VoicePhase.ERROR, error = it.message, statusText = "识别失败")
+                return@launch
+            }.trim()
+            if (generation != sessionGeneration) return@launch
+            if (text.isBlank()) {
+                _state.value = _state.value.copy(
+                    phase = VoicePhase.ERROR,
+                    statusText = "未听清",
+                    error = "未识别到语音内容，请按住说话重试",
+                    rawText = "",
+                )
+                return@launch
+            }
+            _state.value = _state.value.copy(
+                phase = VoicePhase.PARSING,
+                statusText = "已识别，正在加载模型...",
+                rawText = text,
+                drafts = emptyList(),
+                error = null,
+                needsModelDownload = false,
+            )
+            awaitPreload()
+            if (generation != sessionGeneration) return@launch
             parseText(text)
         }
     }
@@ -146,7 +260,7 @@ class VoiceSessionViewModel(
         parseJob = viewModelScope.launch {
             _state.value = _state.value.copy(
                 phase = VoicePhase.PARSING,
-                statusText = "解析中",
+                statusText = "正在智能解析...",
                 rawText = text,
                 drafts = emptyList(),
                 error = null,
@@ -244,7 +358,15 @@ class VoiceSessionViewModel(
         discardUnconfirmed()
     }
 
+    fun cancelActiveSession() {
+        discardUnconfirmed(unloadModel = false)
+    }
+
     fun discardUnconfirmed(unloadModel: Boolean = true) {
+        liveAsrJob?.cancel()
+        liveAsrJob = null
+        recognizeJob?.cancel()
+        recognizeJob = null
         parseJob?.cancel()
         parseJob = null
         sessionGeneration += 1
@@ -312,6 +434,12 @@ class VoiceSessionViewModel(
     }
 
     companion object {
+        private const val LIVE_PREVIEW_INITIAL_DELAY_MS = 450L
+        private const val LIVE_PREVIEW_INTERVAL_MS = 550L
+        private const val LIVE_PREVIEW_MIN_SAMPLES = AudioCapture.SAMPLE_RATE / 2
+        private const val LIVE_PREVIEW_STEP_SAMPLES = AudioCapture.SAMPLE_RATE / 3
+        private const val LIVE_PREVIEW_MAX_SAMPLES = AudioCapture.SAMPLE_RATE * 15
+
         fun factory(container: AppContainer) = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -324,10 +452,17 @@ class VoiceSessionViewModel(
             parseUtterance: suspend (String) -> ParseOutcome,
             llmReady: () -> Boolean = { true },
             asrReady: () -> Boolean = { true },
+            transcribeSamples: suspend (FloatArray) -> String = { container.asr.transcribe(it) },
         ) = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return VoiceSessionViewModel(container, parseUtterance, llmReady, asrReady) as T
+                return VoiceSessionViewModel(
+                    container = container,
+                    parseUtterance = parseUtterance,
+                    llmReady = llmReady,
+                    asrReady = asrReady,
+                    transcribeSamples = transcribeSamples,
+                ) as T
             }
         }
     }

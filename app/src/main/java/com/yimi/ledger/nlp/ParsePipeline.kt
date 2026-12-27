@@ -231,10 +231,8 @@ class ParsePipeline(
     companion object {
         internal fun engineNameFor(model: File): String = when (model.name) {
             ModelCatalog.MINICPM_FILE -> "MiniCPM5-2B"
-            "MiniCPM5-1B-Q4_K_M.gguf" -> "MiniCPM5-1B"
             "Qwen3.5-0.8B-Q4_K_M.gguf" -> "Qwen3.5-0.8B"
-            "Qwen3.5-2B-Q4_K_M.gguf" -> "Qwen3.5-2B"
-            "gemma-4-2b-it-Q4_K_M.gguf" -> "Gemma-4-2B"
+            "gemma-4-E2B-it-Q4_K_M.gguf", "gemma-4-2b-it-Q4_K_M.gguf" -> "Gemma-4-E2B"
             else -> model.nameWithoutExtension.ifBlank { "local-llm" }
         }
     }

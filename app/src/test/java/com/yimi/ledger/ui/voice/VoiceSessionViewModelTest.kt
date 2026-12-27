@@ -141,12 +141,86 @@ class VoiceSessionViewModelTest {
         assertTrue(app.container.repository.getAll().isEmpty())
     }
 
-    private fun viewModel(): VoiceSessionViewModel {
-        val factory = VoiceSessionViewModel.factoryForTests(
-            container = app.container,
+    @Test
+    fun recognizedTextAppearsImmediatelyBeforeModelPreloadAndParsingFinish() = runBlocking {
+        val preloadGate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val parseGate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        nextItems = listOf(txn(35.0, "买玩具"))
+        val vm = viewModel(
+            transcribeSamples = { "昨天儿子买玩具35" },
             parseUtterance = { text ->
+                parseGate.await()
                 ParseOutcome(items = nextItems, rawText = text, engine = "test")
             },
+        )
+
+        vm.recognizeAndParseForTests(floatArrayOf(0.1f, 0.2f)) { preloadGate.await() }
+
+        assertEquals(VoicePhase.PARSING, vm.state.value.phase)
+        assertEquals("昨天儿子买玩具35", vm.state.value.rawText)
+        assertTrue(vm.state.value.statusText.contains("已识别"))
+
+        preloadGate.complete(Unit)
+        assertEquals(VoicePhase.PARSING, vm.state.value.phase)
+        assertEquals("昨天儿子买玩具35", vm.state.value.rawText)
+
+        parseGate.complete(Unit)
+        assertEquals(VoicePhase.CONFIRM, vm.state.value.phase)
+        assertEquals("昨天儿子买玩具35", vm.state.value.rawText)
+        assertEquals(1, vm.state.value.drafts.size)
+    }
+
+    @Test
+    fun blankAsrResultFailsFastWithoutCallingParser() = runBlocking {
+        var parseCalls = 0
+        val vm = viewModel(
+            transcribeSamples = { "   " },
+            parseUtterance = { text ->
+                parseCalls += 1
+                ParseOutcome(items = emptyList(), rawText = text, engine = "test")
+            },
+        )
+
+        vm.recognizeAndParseForTests(floatArrayOf(0.01f))
+
+        assertEquals(VoicePhase.ERROR, vm.state.value.phase)
+        assertEquals(0, parseCalls)
+        assertEquals("", vm.state.value.rawText)
+    }
+
+    @Test
+    fun cancelActiveSessionStopsInFlightParse() = runBlocking {
+        val parseGate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        nextItems = listOf(txn(35.0, "买玩具"))
+        val vm = viewModel(
+            parseUtterance = { text ->
+                parseGate.await()
+                ParseOutcome(items = nextItems, rawText = text, engine = "test")
+            },
+        )
+
+        vm.parseText("昨天儿子买玩具35")
+        assertEquals(VoicePhase.PARSING, vm.state.value.phase)
+        assertEquals("昨天儿子买玩具35", vm.state.value.rawText)
+
+        vm.cancelActiveSession()
+        parseGate.complete(Unit)
+
+        assertEquals(VoicePhase.IDLE, vm.state.value.phase)
+        assertEquals("", vm.state.value.rawText)
+        assertTrue(vm.state.value.drafts.isEmpty())
+    }
+
+    private fun viewModel(
+        transcribeSamples: suspend (FloatArray) -> String = { "" },
+        parseUtterance: suspend (String) -> ParseOutcome = { text ->
+            ParseOutcome(items = nextItems, rawText = text, engine = "test")
+        },
+    ): VoiceSessionViewModel {
+        val factory = VoiceSessionViewModel.factoryForTests(
+            container = app.container,
+            parseUtterance = parseUtterance,
+            transcribeSamples = transcribeSamples,
         )
         return ViewModelProvider(store, factory)[VoiceSessionViewModel::class.java]
     }

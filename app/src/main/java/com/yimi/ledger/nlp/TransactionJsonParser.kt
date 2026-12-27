@@ -130,16 +130,13 @@ class TransactionJsonParser(
         singleBill: Boolean = true,
     ): String {
         val todayIso = today.format(DateReferenceBuilder.ISO)
+        if (singleBill && !sourceText.isNullOrBlank()) {
+            dates.resolveRelative(sourceText, today)?.let { return it.format(DateReferenceBuilder.ISO) }
+        }
         val parsedDate = when {
             raw.isNullOrBlank() -> null
             else -> dates.resolveRelative(raw, today)
                 ?: runCatching { LocalDate.parse(raw.take(10), DateReferenceBuilder.ISO) }.getOrNull()
-        }
-        if (singleBill && !sourceText.isNullOrBlank()) {
-            val sourceDate = dates.resolveRelative(sourceText, today)
-            if (sourceDate != null && (parsedDate == null || parsedDate == today)) {
-                return sourceDate.format(DateReferenceBuilder.ISO)
-            }
         }
         return parsedDate?.format(DateReferenceBuilder.ISO) ?: todayIso
     }
@@ -237,12 +234,12 @@ class TransactionJsonParser(
             .map { it.trim() }
             .filter { it.isNotBlank() && it != "自己" }
             .distinct()
-        if (normalizedRaw == "自己") return ObjectResolution("自己")
-        if (normalizedRaw in candidates && sourceText.contains(normalizedRaw)) {
+        if (normalizedRaw != "自己" && normalizedRaw in candidates && sourceText.contains(normalizedRaw)) {
             return ObjectResolution(normalizedRaw)
         }
-        // In multi-bill utterances, inspect the bill's own note before scanning the full utterance,
-        // so one bill's person (e.g. "给女儿买玩具35，自己吃面20") does not leak onto every other bill.
+        // Scan bill-scoped text (full sourceText for single bill, bill's own note for multi-bill)
+        // so models defaulting to "自己" (e.g. note="给女儿买玩具", usageObject="自己") still recover "女儿"
+        // without leaking one bill's person onto other bills.
         val scopeText = if (singleBill) sourceText else note
         val mentioned = candidates.filter { scopeText.contains(it) }
             .sortedWith(compareByDescending<String> { it.length }.thenBy { scopeText.indexOf(it) })

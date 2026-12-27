@@ -311,4 +311,47 @@ class TransactionJsonParserTest {
         )
         assertEquals("2026-12-21", items[0].date)
     }
+
+    @Test
+    fun overridesWrongModelDateWithDeterministicLastWeekday() {
+        val sunday = LocalDate.of(2026, 12, 27)
+        val items = parser.parse(
+            raw = """[{"date":"2026-12-25","note":"看电影","usageObject":"自己","amount":90,"type":"expense","category":"娱乐","detailCategory":"影音演出"}]""",
+            today = sunday,
+            sourceText = "上周五看电影90",
+        )
+        assertEquals("2026-12-18", items[0].date)
+    }
+
+    @Test
+    fun recoversMultiBillUsageObjectFromNoteWhenModelDefaultsToSelf() {
+        val items = parser.parse(
+            raw = """[{"date":"2026-12-27","note":"给女儿买玩具","usageObject":"自己","amount":35,"type":"expense","category":"母婴亲子","detailCategory":"童装玩具"},{"date":"2026-12-27","note":"吃午饭","usageObject":"自己","amount":20,"type":"expense","category":"餐饮","detailCategory":"三餐外卖"}]""",
+            today = LocalDate.of(2026, 12, 27),
+            sourceText = "给女儿买玩具35，我自己吃午饭20",
+            usageObjects = listOf("自己", "女儿"),
+        )
+        assertEquals(2, items.size)
+        assertEquals("女儿", items[0].subcategory)
+        assertEquals("买玩具", items[0].note)
+        assertEquals("自己", items[1].subcategory)
+    }
+
+    @Test
+    fun parsesYesterdaySonToyUtterance() {
+        val sunday = LocalDate.of(2026, 12, 27)
+        val items = parser.parse(
+            raw = """[{"date":"2026-12-27","note":"昨天儿子买玩具","usageObject":"儿子","amount":35,"type":"expense","category":"母婴亲子","detailCategory":"童装玩具"}]""",
+            today = sunday,
+            sourceText = "昨天儿子买玩具 35",
+            usageObjects = listOf("自己", "儿子", "女儿"),
+        )
+        assertEquals(1, items.size)
+        assertEquals("2026-12-26", items[0].date)
+        assertEquals("儿子", items[0].subcategory)
+        assertEquals("买玩具", items[0].note)
+        assertEquals("母婴亲子", items[0].category)
+        assertEquals("童装玩具", items[0].detailCategory)
+        assertEquals(35.0, items[0].amount, 0.001)
+    }
 }
