@@ -22,6 +22,8 @@ object ModelPaths {
             "MiniCPM5-2B-Q4_K_M.gguf",
             "MiniCPM5-1B-Q4_K_M.gguf",
             "Qwen3.5-0.8B-Q4_K_M.gguf",
+            "Qwen3.5-2B-Q4_K_M.gguf",
+            "gemma-4-2b-it-Q4_K_M.gguf",
         )
         preferred.map { File(dir, it) }.firstOrNull { file ->
             val expected = if (file.name == "MiniCPM5-2B-Q4_K_M.gguf") ModelCatalog.MINICPM_SIZE else 0L

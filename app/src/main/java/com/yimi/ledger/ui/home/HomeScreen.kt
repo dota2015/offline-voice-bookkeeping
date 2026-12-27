@@ -302,7 +302,7 @@ fun HomeScreen(
                         .background(SurfaceWhite)
                         .border(1.dp, Hairline, CircleShape)
                         .clickable {
-                            if (!llmReady) missingModelPrompt = true else keyboardOpen = true
+                            keyboardOpen = true
                         },
                     contentAlignment = Alignment.Center,
                 ) {

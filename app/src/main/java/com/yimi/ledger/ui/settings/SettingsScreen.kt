@@ -54,6 +54,8 @@ import com.yimi.ledger.backup.BackupScheduler
 import com.yimi.ledger.backup.CsvExporter
 import com.yimi.ledger.backup.CsvTransaction
 import com.yimi.ledger.data.WebDavConfig
+import com.yimi.ledger.data.CloudLlmConfig
+import com.yimi.ledger.data.SettingsStore
 import com.yimi.ledger.data.db.TransactionEntity
 import com.yimi.ledger.ui.theme.Bg
 import com.yimi.ledger.ui.theme.CjkSans
@@ -69,6 +71,8 @@ import com.yimi.ledger.ui.theme.YimiSwitch
 import com.yimi.ledger.ui.theme.YimiSectionHeader
 import com.yimi.ledger.ui.theme.YimiBanner
 import com.yimi.ledger.ui.theme.YimiTextField
+import com.yimi.ledger.ui.theme.SegmentedToggle
+import com.yimi.ledger.ui.theme.YimiButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,6 +98,9 @@ fun SettingsScreen(
     var url by remember(settings.webDav.url) { mutableStateOf(settings.webDav.url) }
     var user by remember(settings.webDav.username) { mutableStateOf(settings.webDav.username) }
     var pass by remember(settings.webDav.password) { mutableStateOf(settings.webDav.password) }
+    var cloudUrl by remember(settings.cloudLlm.baseUrl) { mutableStateOf(settings.cloudLlm.baseUrl) }
+    var cloudKey by remember(settings.cloudLlm.apiKey) { mutableStateOf(settings.cloudLlm.apiKey) }
+    var cloudModel by remember(settings.cloudLlm.model) { mutableStateOf(settings.cloudLlm.model) }
     var message by remember { mutableStateOf("") }
     var webDavOpen by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -148,7 +155,7 @@ fun SettingsScreen(
             HairlineDivider()
             SettingsRow(
                 title = "下载与管理",
-                subtitle = "Qwen3.5 0.8B、MiniCPM5-1B、MiniCPM5-2B · 魔搭社区",
+                subtitle = "Qwen3.5 0.8B / 2B、Gemma 4 2B、MiniCPM5-1B、MiniCPM5-2B · 魔搭社区",
                 showChevron = true,
                 onClick = onOpenModels,
             )
@@ -166,6 +173,28 @@ fun SettingsScreen(
                 showChevron = true,
                 onClick = onOpenDiagnostics,
             )
+        }
+        YimiSectionHeader("解析方式")
+        GroupCard {
+            SegmentedToggle(
+                "本地端侧",
+                "云端模型",
+                settings.parserMode == SettingsStore.PARSER_LOCAL,
+                { scope.launch { app.container.settings.setParserMode(SettingsStore.PARSER_LOCAL) } },
+                { scope.launch { app.container.settings.setParserMode(SettingsStore.PARSER_CLOUD) } },
+            )
+            if (settings.parserMode == SettingsStore.PARSER_CLOUD) {
+                Text("只上传语音转出的文字，以及本地分类和使用对象目录。", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+                Text("Base URL", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+                YimiTextField(cloudUrl, { cloudUrl = it }, "https://your-gateway.example/v1")
+                Text("API Key", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+                YimiTextField(cloudKey, { cloudKey = it }, "sk-...", password = true)
+                Text("模型名称", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+                YimiTextField(cloudModel, { cloudModel = it }, "例如 gpt-4o-mini")
+                YimiButton("保存云端配置", onClick = {
+                    scope.launch { app.container.settings.updateCloudLlm(CloudLlmConfig(cloudUrl.trim(), cloudKey.trim(), cloudModel.trim())); message = "云端模型配置已保存" }
+                }, modifier = Modifier.padding(top = 10.dp), filled = false)
+            }
         }
 
         YimiSectionHeader("账本与分类")

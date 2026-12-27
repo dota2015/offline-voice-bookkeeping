@@ -18,11 +18,19 @@ data class WebDavConfig(
     val autoBackup: Boolean = false,
 )
 
+data class CloudLlmConfig(
+    val baseUrl: String = "",
+    val apiKey: String = "",
+    val model: String = "",
+)
+
 data class AppSettings(
     val webDav: WebDavConfig = WebDavConfig(),
     val paymentListenerEnabled: Boolean = false,
     val currentLedgerId: Long = 1L,
     val selectedLlmModelId: String = "minicpm5-2b-q4km",
+    val parserMode: String = "local",
+    val cloudLlm: CloudLlmConfig = CloudLlmConfig(),
 )
 
 class SettingsStore(private val context: Context) {
@@ -37,6 +45,12 @@ class SettingsStore(private val context: Context) {
             paymentListenerEnabled = prefs[KEY_PAY] ?: false,
             currentLedgerId = prefs[KEY_LEDGER] ?: 1L,
             selectedLlmModelId = prefs[KEY_LLM] ?: DEFAULT_LLM,
+            parserMode = prefs[KEY_PARSER_MODE] ?: PARSER_LOCAL,
+            cloudLlm = CloudLlmConfig(
+                baseUrl = prefs[KEY_CLOUD_URL] ?: "",
+                apiKey = prefs[KEY_CLOUD_KEY] ?: "",
+                model = prefs[KEY_CLOUD_MODEL] ?: "",
+            ),
         )
     }
 
@@ -62,6 +76,18 @@ class SettingsStore(private val context: Context) {
         context.getSharedPreferences(MODEL_PREFS, Context.MODE_PRIVATE).edit().putString(MODEL_KEY, id).apply()
     }
 
+    suspend fun setParserMode(mode: String) {
+        context.dataStore.edit { it[KEY_PARSER_MODE] = mode }
+    }
+
+    suspend fun updateCloudLlm(config: CloudLlmConfig) {
+        context.dataStore.edit {
+            it[KEY_CLOUD_URL] = config.baseUrl
+            it[KEY_CLOUD_KEY] = config.apiKey
+            it[KEY_CLOUD_MODEL] = config.model
+        }
+    }
+
     companion object {
         private val KEY_URL = stringPreferencesKey("webdav_url")
         private val KEY_USER = stringPreferencesKey("webdav_user")
@@ -70,7 +96,13 @@ class SettingsStore(private val context: Context) {
         private val KEY_PAY = booleanPreferencesKey("payment_listener")
         private val KEY_LEDGER = longPreferencesKey("current_ledger")
         private val KEY_LLM = stringPreferencesKey("selected_llm_model")
+        private val KEY_PARSER_MODE = stringPreferencesKey("parser_mode")
+        private val KEY_CLOUD_URL = stringPreferencesKey("cloud_llm_url")
+        private val KEY_CLOUD_KEY = stringPreferencesKey("cloud_llm_key")
+        private val KEY_CLOUD_MODEL = stringPreferencesKey("cloud_llm_model")
         const val DEFAULT_LLM = "minicpm5-2b-q4km"
+        const val PARSER_LOCAL = "local"
+        const val PARSER_CLOUD = "cloud"
         const val MODEL_PREFS = "selected_model"
         const val MODEL_KEY = "llm_id"
     }

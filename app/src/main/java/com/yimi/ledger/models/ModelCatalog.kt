@@ -120,6 +120,34 @@ object ModelCatalog {
         adbHint = "adb push Qwen3.5-0.8B-Q4_K_M.gguf /sdcard/Android/data/com.yimi.ledger/files/models/llm/",
     )
 
-    val LLM_CHOICES = listOf(LLM_QWEN35_0_8B, LLM_MINICPM_1B, LLM_MINICPM)
+    val LLM_QWEN35_2B = ModelSpec(
+        id = "qwen3.5-2b-q4km",
+        displayName = "Qwen3.5 2B（均衡增强）",
+        relativeDir = "models/llm",
+        files = listOf(
+            ModelFile(
+                fileName = "Qwen3.5-2B-Q4_K_M.gguf",
+                url = "https://www.modelscope.cn/models/unsloth/Qwen3.5-2B-GGUF/resolve/master/Qwen3.5-2B-Q4_K_M.gguf",
+            ),
+        ),
+        approxSizeLabel = "约 1.5 GB",
+        adbHint = "adb push Qwen3.5-2B-Q4_K_M.gguf /sdcard/Android/data/com.yimi.ledger/files/models/llm/",
+    )
+
+    val LLM_GEMMA4_2B = ModelSpec(
+        id = "gemma4-2b-q4km",
+        displayName = "Gemma 4 2B（均衡）",
+        relativeDir = "models/llm",
+        files = listOf(
+            ModelFile(
+                fileName = "gemma-4-2b-it-Q4_K_M.gguf",
+                url = "https://www.modelscope.cn/models/unsloth/gemma-4-2b-it-GGUF/resolve/master/gemma-4-2b-it-Q4_K_M.gguf",
+            ),
+        ),
+        approxSizeLabel = "约 1.5 GB",
+        adbHint = "adb push gemma-4-2b-it-Q4_K_M.gguf /sdcard/Android/data/com.yimi.ledger/files/models/llm/",
+    )
+
+    val LLM_CHOICES = listOf(LLM_QWEN35_0_8B, LLM_MINICPM_1B, LLM_QWEN35_2B, LLM_GEMMA4_2B, LLM_MINICPM)
     val ALL = listOf(ASR) + LLM_CHOICES
 }

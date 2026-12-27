@@ -19,6 +19,7 @@ import com.yimi.ledger.nlp.SelfTestController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -35,6 +36,7 @@ class AppContainer(context: Context) {
     val modelManager = ModelManager(appContext)
     val asr = SherpaOnnxAsrEngine(appContext)
     val llama = LlamaBridge()
+    val cloudLlm = com.yimi.ledger.nlp.CloudLlmClient()
     val lifecycle = ModelLifecycleManager(llama, appScope)
     val dates = DateReferenceBuilder()
     val pipeline = ParsePipeline(
@@ -44,6 +46,8 @@ class AppContainer(context: Context) {
         llmModelFile = { ModelPaths.llmModel(appContext) },
         categoryProvider = { books.categories() },
         usageObjectProvider = { (listOf("自己") + books.usageObjects().map { it.name }).distinct() },
+        cloudLlm = cloudLlm,
+        parserSettingsProvider = { settings.settings.first() },
     )
     val selfTest = SelfTestController(appScope, pipeline)
     val webDav = WebDavClient()

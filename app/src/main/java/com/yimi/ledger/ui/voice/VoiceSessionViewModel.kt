@@ -72,10 +72,10 @@ class VoiceSessionViewModel(
     }
 
     fun onPressStart(context: Context) {
-        if (!asrReady() || !llmReady()) {
+        if (!asrReady()) {
             _state.value = _state.value.copy(
                 phase = VoicePhase.ERROR,
-                error = "请先下载端侧模型",
+                    error = "请先下载语音识别模型",
                 statusText = "模型未就绪",
                 asrHint = "请先下载端侧模型",
                 needsModelDownload = true,
@@ -144,18 +144,6 @@ class VoiceSessionViewModel(
         parseJob?.cancel()
         val generation = ++sessionGeneration
         parseJob = viewModelScope.launch {
-            if (!llmReady()) {
-                if (generation != sessionGeneration) return@launch
-                _state.value = _state.value.copy(
-                    phase = VoicePhase.ERROR,
-                    statusText = "模型未就绪",
-                    error = "请先下载 MiniCPM5-2B",
-                    needsModelDownload = true,
-                    rawText = text,
-                    drafts = emptyList(),
-                )
-                return@launch
-            }
             _state.value = _state.value.copy(
                 phase = VoicePhase.PARSING,
                 statusText = "解析中",
