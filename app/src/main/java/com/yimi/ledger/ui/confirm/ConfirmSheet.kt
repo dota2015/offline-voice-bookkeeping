@@ -275,6 +275,7 @@ private fun DraftEditor(
                 selected = item.subcategory ?: "自己",
                 onSelect = { onChange(item.copy(subcategory = it)) },
             )
+            Text("对象自定义", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
             BasicTextField(
                 value = item.subcategory.orEmpty(),
                 onValueChange = { onChange(item.copy(subcategory = it.ifBlank { null })) },
@@ -336,6 +337,7 @@ private fun DraftEditor(
                 onPickAttachment?.invoke()
             }
         }
+        Text("备注", color = InkSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
         BasicTextField(
             value = item.note,
             onValueChange = { onChange(item.copy(note = it)) },
