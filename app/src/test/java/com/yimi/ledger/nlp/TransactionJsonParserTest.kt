@@ -92,7 +92,7 @@ class TransactionJsonParserTest {
         assertEquals(30.0, items[0].amount, 0.0001)
         assertEquals("购物", items[0].category)
         assertEquals("儿子", items[0].subcategory)
-        assertEquals("玩具模型", items[0].detailCategory)
+        assertEquals("待归类", items[0].detailCategory)
         assertEquals("买玩具", items[0].note)
     }
 
@@ -133,7 +133,7 @@ class TransactionJsonParserTest {
     @Test
     fun recoversUsageObjectFromModelNoteAndRemovesItFromNote() {
         val items = parser.parse(
-            raw = """[{"amount":36,"type":"expense","category":"购物","date":"2026-12-26","note":"女儿买玩具","subcategory":"","detailCategory":"玩具模型"}]""",
+            raw = """[{"amount":36,"type":"expense","category":"购物","date":"2026-12-26","note":"女儿买玩具","subcategory":"","detailCategory":"待归类"}]""",
             today = today,
             sourceText = "女儿买玩具36",
             usageObjects = listOf("自己", "女儿"),
@@ -145,7 +145,7 @@ class TransactionJsonParserTest {
     @Test
     fun rejectsNonPersonModelObjectAndUsesPersonFromSource() {
         val items = parser.parse(
-            raw = """[{"amount":35,"type":"expense","category":"购物","date":"2026-12-26","note":"女儿","subcategory":"玩具","detailCategory":"玩具模型"}]""",
+            raw = """[{"amount":35,"type":"expense","category":"购物","date":"2026-12-26","note":"女儿","subcategory":"玩具","detailCategory":"待归类"}]""",
             today = today,
             sourceText = "女儿昨天买玩具35。",
             usageObjects = listOf("自己", "儿子", "女儿"),
@@ -184,7 +184,7 @@ class TransactionJsonParserTest {
         val items = parser.parse(
             raw = """
                 [
-                  {"amount":35,"type":"expense","category":"购物","date":"2026-12-26","note":"买玩具","subcategory":"女儿","detailCategory":"玩具模型"},
+                  {"amount":35,"type":"expense","category":"购物","date":"2026-12-26","note":"买玩具","subcategory":"女儿","detailCategory":"待归类"},
                   {"amount":88,"type":"expense","category":"餐饮","date":"2026-12-26","note":"吃饭","subcategory":"","detailCategory":""}
                 ]
             """.trimIndent(),
@@ -196,7 +196,7 @@ class TransactionJsonParserTest {
         assertEquals(35.0, items[0].amount, 0.0001)
         assertEquals("购物", items[0].category)
         assertEquals("女儿", items[0].subcategory)
-        assertEquals("玩具模型", items[0].detailCategory)
+        assertEquals("待归类", items[0].detailCategory)
     }
 
     @Test
@@ -219,7 +219,7 @@ class TransactionJsonParserTest {
     @Test
     fun keepsChineseNumeralAmountFromSource() {
         val items = parser.parse(
-            raw = """[{"amount":35,"type":"expense","category":"购物","date":"2026-12-26","note":"买玩具","subcategory":"女儿","detailCategory":"玩具模型"}]""",
+            raw = """[{"amount":35,"type":"expense","category":"购物","date":"2026-12-26","note":"买玩具","subcategory":"女儿","detailCategory":"待归类"}]""",
             today = today,
             sourceText = "女儿买玩具三十五块",
             usageObjects = listOf("自己", "儿子", "女儿"),
@@ -232,7 +232,7 @@ class TransactionJsonParserTest {
     @Test
     fun recoversDaughterUsageObjectWhenModelCopiesWrongName() {
         val items = parser.parse(
-            raw = """[{"amount":35,"type":"expense","category":"购物","date":"2026-12-26","note":"买玩具","subcategory":"儿子","detailCategory":"玩具模型"}]""",
+            raw = """[{"amount":35,"type":"expense","category":"购物","date":"2026-12-26","note":"买玩具","subcategory":"儿子","detailCategory":"待归类"}]""",
             today = today,
             sourceText = "女儿买玩具35。",
             usageObjects = listOf("自己", "儿子", "女儿"),
@@ -250,6 +250,6 @@ class TransactionJsonParserTest {
             usageObjects = listOf("自己", "儿子", "女儿"),
         )
         assertEquals("女儿", items[0].subcategory)
-        assertEquals("玩具模型", items[0].detailCategory)
+        assertEquals("待归类", items[0].detailCategory)
     }
 }

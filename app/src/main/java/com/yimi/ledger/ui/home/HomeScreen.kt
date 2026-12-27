@@ -25,6 +25,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -32,6 +34,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -232,6 +237,7 @@ fun HomeScreen(
                         DayGroupCard(
                             group = group,
                             onOpen = { editing = it },
+                            onDelete = { homeViewModel.delete(it) },
                         )
                     }
                 }
@@ -301,6 +307,17 @@ fun HomeScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Outlined.Keyboard, contentDescription = "文字记账", tint = ExpenseRed)
+                }
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(SurfaceWhite)
+                        .border(1.dp, Hairline, CircleShape)
+                        .clickable { voiceViewModel.openManualForm() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = "手动新增", tint = ExpenseRed)
                 }
             }
             voice.error?.let {
@@ -550,6 +567,7 @@ private fun CalendarMonth(
 private fun DayGroupCard(
     group: DayGroup,
     onOpen: (TransactionEntity) -> Unit,
+    onDelete: (TransactionEntity) -> Unit,
 ) {
     Column {
         Row(
@@ -573,7 +591,30 @@ private fun DayGroupCard(
                 .border(1.dp, Hairline, RoundedCornerShape(16.dp)),
         ) {
             group.items.forEachIndexed { index, item ->
-                TransactionRow(item = item, onClick = { onOpen(item) })
+                val dismissState = rememberSwipeToDismissBoxState(
+                    confirmValueChange = { value ->
+                        if (value == SwipeToDismissBoxValue.EndToStart) {
+                            onDelete(item)
+                            true
+                        } else false
+                    },
+                )
+                SwipeToDismissBox(
+                    state = dismissState,
+                    enableDismissFromStartToEnd = false,
+                    backgroundContent = {
+                        Row(
+                            Modifier.fillMaxWidth().background(ExpenseRed).padding(horizontal = 20.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除", tint = Color.White)
+                            Text("删除", color = Color.White, modifier = Modifier.padding(start = 6.dp))
+                        }
+                    },
+                ) {
+                    TransactionRow(item = item, onClick = { onOpen(item) })
+                }
                 if (index != group.items.lastIndex) {
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 62.dp),

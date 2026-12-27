@@ -107,13 +107,13 @@ class ParsePipelineTest {
         assertEquals(30.0, outcome.items[0].amount, 0.0001)
         assertEquals("购物", outcome.items[0].category)
         assertEquals("儿子", outcome.items[0].subcategory)
-        assertEquals("玩具模型", outcome.items[0].detailCategory)
+        assertEquals("待归类", outcome.items[0].detailCategory)
         assertTrue(engine.lastPrompt.contains("儿子买玩具30。"))
         assertTrue(engine.lastPrompt.contains("常用对象：自己、儿子、女儿"))
-        assertTrue(engine.lastPrompt.contains("玩具模型"))
+        assertTrue(engine.lastPrompt.contains("童装玩具"))
         assertTrue(engine.lastPrompt.contains("烟酒茶叶"))
         assertTrue(engine.lastPrompt.contains("聚餐请客"))
-        assertTrue(engine.lastPrompt.contains("宽带费"))
+        assertTrue(engine.lastPrompt.contains("宽带流量"))
         assertTrue(engine.lastGrammar.contains("\\\"购物\\\""))
         assertTrue(engine.lastGrammar.contains("\\\"学习教育\\\""))
         assertTrue(engine.lastGrammar.contains("\\\"宠物\\\""))
@@ -130,7 +130,7 @@ class ParsePipelineTest {
             isNativeAvailable = true,
             output = """
                 [
-                  {"amount":35,"type":"expense","category":"购物","date":"2026-12-26","note":"买玩具","subcategory":"女儿","detailCategory":"玩具模型"},
+                  {"amount":35,"type":"expense","category":"购物","date":"2026-12-26","note":"买玩具","subcategory":"女儿","detailCategory":"待归类"},
                   {"amount":88,"type":"expense","category":"餐饮","date":"2026-12-26","note":"吃饭","subcategory":"","detailCategory":""}
                 ]
             """.trimIndent(),
@@ -150,7 +150,7 @@ class ParsePipelineTest {
         assertEquals(35.0, outcome.items[0].amount, 0.0001)
         assertEquals("购物", outcome.items[0].category)
         assertEquals("女儿", outcome.items[0].subcategory)
-        assertEquals("玩具模型", outcome.items[0].detailCategory)
+        assertEquals("待归类", outcome.items[0].detailCategory)
         assertTrue(engine.lastPrompt.contains("<|im_start|>user\n女儿买玩具35。<|im_end|>"))
         assertTrue(engine.lastPrompt.contains("常用对象：自己、儿子、女儿"))
         assertTrue(!engine.lastPrompt.contains("儿子买玩具30"))

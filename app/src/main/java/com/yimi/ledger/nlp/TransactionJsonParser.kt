@@ -226,7 +226,7 @@ class TransactionJsonParser(
         catalogDetails: List<String>,
     ): String? {
         catalogDetails.firstOrNull { candidate ->
-            text.contains(candidate) || (candidate.length >= 2 && text.contains(candidate.take(2)))
+            text.contains(candidate) || (candidate.length >= 2 && (text.contains(candidate.take(2)) || text.contains(candidate.takeLast(2))))
         }?.let { return it }
         return Categories.guessSubcategory(category, text)
     }

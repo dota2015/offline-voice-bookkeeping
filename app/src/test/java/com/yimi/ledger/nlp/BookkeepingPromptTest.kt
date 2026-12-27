@@ -41,10 +41,10 @@ class BookkeepingPromptTest {
         assertTrue(prompt.contains("原话出现女儿就填女儿"))
         assertTrue(prompt.contains("category 必须使用下列名称："))
         assertTrue(prompt.contains("购物"))
-        assertTrue(prompt.contains("玩具模型"))
+        assertTrue(prompt.contains("童装玩具"))
         assertTrue(prompt.contains("烟酒茶叶"))
         assertTrue(prompt.contains("打车网约车"))
-        assertTrue(prompt.contains("宽带费"))
+        assertTrue(prompt.contains("宽带流量"))
         assertTrue(prompt.contains("聚餐请客"))
         assertTrue(prompt.contains("允许按语义归类"))
         assertFalse(prompt.contains("二级分类：餐饮食品="))
@@ -67,7 +67,7 @@ class BookkeepingPromptTest {
         assertFalse(systemTurn(prompt).contains("30"))
         assertFalse(systemTurn(prompt).contains("88"))
         assertFalse(systemTurn(prompt).contains("500"))
-        assertTrue(prompt.contains("玩具模型"))
+        assertTrue(prompt.contains("童装玩具"))
         assertTrue(prompt.contains("聚餐请客"))
         assertTrue(prompt.contains("常用对象：自己、儿子、女儿"))
         assertTrue(prompt.contains("只解析用户消息里实际提到的账单"))
@@ -79,7 +79,7 @@ class BookkeepingPromptTest {
     fun semanticUtterancesStillSeeFullSecondaryCatalog() {
         val hotpot = productionPrompt("吃火锅88")
         val taxi = productionPrompt("打车25")
-        val broadband = productionPrompt("交宽带费100")
+        val broadband = productionPrompt("交宽带流量100")
         val english = productionPrompt("给儿子报英语班2000", usageObjects = listOf("自己", "儿子", "女儿"))
 
         listOf(hotpot, taxi, broadband, english).forEach { prompt ->
@@ -90,8 +90,8 @@ class BookkeepingPromptTest {
         }
         assertTrue(hotpot.contains("聚餐请客"))
         assertTrue(taxi.contains("打车网约车"))
-        assertTrue(broadband.contains("宽带费"))
-        assertTrue(english.contains("课外培训"))
+        assertTrue(broadband.contains("宽带流量"))
+        assertTrue(english.contains("培训课程"))
         assertTrue(english.contains("常用对象：自己、儿子、女儿"))
         assertEquals("吃火锅88", userTurn(hotpot))
         assertFalse(systemTurn(hotpot).contains("吃火锅88"))
