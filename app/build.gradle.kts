@@ -32,8 +32,8 @@ android {
         applicationId = "com.yimi.ledger"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26
-        versionName = "1.0.25"
+        versionCode = 27
+        versionName = "1.0.26"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
@@ -179,6 +179,8 @@ dependencies {
 
     // Sherpa-ONNX Android AAR (JNI + Kotlin API). Models stay on device under filesDir.
     implementation(files("libs/sherpa-onnx-1.12.15.aar"))
+    // Bundled offline Chinese/Latin OCR (no Google Play Services required).
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")

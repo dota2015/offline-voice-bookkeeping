@@ -316,6 +316,89 @@ class VoiceSessionViewModel(
         }
     }
 
+    fun parseImage(imageFile: java.io.File, isCloudMode: Boolean) {
+        liveAsrJob?.cancel()
+        liveAsrJob = null
+        recognizeJob?.cancel()
+        recognizeJob = null
+        parseJob?.cancel()
+        val generation = ++sessionGeneration
+        parseJob = viewModelScope.launch {
+            _state.value = _state.value.copy(
+                phase = VoicePhase.PARSING,
+                statusText = if (isCloudMode) "正在上传图片至云端解析..." else "正在离线识别图片文字...",
+                rawText = if (isCloudMode) "已选择小票/账单截图，等待云端视觉模型解析..." else "",
+                drafts = emptyList(),
+                error = null,
+                needsModelDownload = false,
+            )
+            val parseStarted = System.currentTimeMillis()
+            val outcome = container.pipeline.parseImage(
+                imageFile = imageFile,
+                onStage = { stage ->
+                    if (generation == sessionGeneration && _state.value.phase == VoicePhase.PARSING) {
+                        _state.value = _state.value.copy(statusText = stage)
+                    }
+                },
+                onRecognizedText = { ocrText ->
+                    if (generation == sessionGeneration && _state.value.phase == VoicePhase.PARSING) {
+                        _state.value = _state.value.copy(
+                            rawText = ocrText,
+                            statusText = "已识别图片文字，正在智能解析...",
+                        )
+                    }
+                },
+            )
+            if (generation != sessionGeneration) return@launch
+            if (outcome.items.isEmpty()) {
+                com.yimi.ledger.diag.DiagnosticLog.recordParse(
+                    "图片记账解析失败",
+                    outcome,
+                    System.currentTimeMillis() - parseStarted,
+                )
+            }
+            if (outcome.fallbackReason == "llm-missing" || outcome.fallbackReason == "gguf-invalid") {
+                _state.value = _state.value.copy(
+                    phase = VoicePhase.ERROR,
+                    statusText = "模型未就绪",
+                    error = com.yimi.ledger.nlp.ParseFailure.message(outcome.fallbackReason, outcome.detail),
+                    needsModelDownload = true,
+                    drafts = emptyList(),
+                )
+                return@launch
+            }
+            val displayRaw = outcome.rawText.ifBlank { "[图片记账]" }
+            if (outcome.items.isEmpty()) {
+                _state.value = _state.value.copy(
+                    phase = VoicePhase.CONFIRM,
+                    statusText = "请手动确认",
+                    error = com.yimi.ledger.nlp.ParseFailure.message(outcome.fallbackReason, outcome.detail),
+                    drafts = listOf(
+                        ParsedTransaction(
+                            amount = 0.0,
+                            type = "expense",
+                            category = "其他",
+                            date = java.time.LocalDate.now().toString(),
+                            note = outcome.rawText.take(40),
+                            subcategory = "自己",
+                            detailCategory = "待归类",
+                            attachmentPath = imageFile.absolutePath,
+                        ),
+                    ),
+                    rawText = displayRaw,
+                )
+            } else {
+                _state.value = _state.value.copy(
+                    phase = VoicePhase.CONFIRM,
+                    statusText = "请确认",
+                    error = null,
+                    drafts = outcome.items,
+                    rawText = displayRaw,
+                )
+            }
+        }
+    }
+
     fun updateDrafts(items: List<ParsedTransaction>) {
         if (_state.value.phase != VoicePhase.CONFIRM) return
         _state.value = _state.value.copy(drafts = items)

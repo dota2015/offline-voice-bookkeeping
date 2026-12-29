@@ -264,8 +264,10 @@ class MainActivity : FragmentActivity() {
                                     onRequestMic = { requestNeededPermissions() },
                                     asrReady = asrReady,
                                     llmReady = llmReady,
+                                    isCloudMode = appSettings.isCloudMode,
                                     onOpenModels = { openOverlay(Overlay.MODELS) },
                                     onOpenBudget = { openOverlay(Overlay.BUDGET) },
+                                    onExternalPickerStart = { exemptFromRelock = true },
                                     accounts = accounts,
                                 )
                                 Tab.STATS -> StatsScreen(

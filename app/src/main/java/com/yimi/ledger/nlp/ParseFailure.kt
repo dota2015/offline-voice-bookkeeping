@@ -13,6 +13,9 @@ object ParseFailure {
             "cloud-unavailable" -> "云端模型不可用"
             "cloud-error" -> "云端模型请求失败"
             "cloud-empty" -> "云端模型没有解析出账单，请改一句话再试或手动确认"
+            "ocr-unavailable" -> "本地图片文字识别引擎不可用"
+            "ocr-empty" -> "图片中未识别到有效文字，请换一张清晰的小票或截图重试"
+            "ocr-error" -> "本地图片识别失败"
             else -> "解析失败"
         }
         val extra = detail?.trim().orEmpty()

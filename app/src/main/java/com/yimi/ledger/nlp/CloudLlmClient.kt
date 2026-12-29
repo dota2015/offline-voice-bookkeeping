@@ -50,23 +50,72 @@ class CloudLlmClient(
                     })
                 })
             }
-            val request = Request.Builder()
-                .url(endpoint)
-                .header("Authorization", "Bearer ${config.apiKey}")
-                .header("Content-Type", "application/json")
-                .post(json.encodeToString(JsonObject.serializer(), body).toRequestBody("application/json".toMediaType()))
-                .build()
-            client.newCall(request).execute().use { response ->
-                val text = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    val snippet = text.trim().take(120)
-                    error(if (snippet.isBlank()) "HTTP ${response.code}" else "HTTP ${response.code}：$snippet")
-                }
-                val root = json.parseToJsonElement(text).jsonObject
-                root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
-                    ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
-                    ?: error("云端模型没有返回可解析内容")
+            executeChat(endpoint, config.apiKey, body)
+        }
+    }
+
+    suspend fun completeWithImage(
+        systemPrompt: String,
+        userText: String,
+        imageBase64: String,
+        mimeType: String = "image/jpeg",
+        config: CloudLlmConfig,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(config.baseUrl.isNotBlank()) { "请填写云端模型 Base URL" }
+            require(config.apiKey.isNotBlank()) { "请填写云端模型 API Key" }
+            require(config.model.isNotBlank()) { "请填写云端模型名称" }
+            require(imageBase64.isNotBlank()) { "图片数据为空" }
+            val endpoint = config.baseUrl.trimEnd('/').let {
+                if (it.endsWith("/chat/completions")) it else "$it/chat/completions"
             }
+            val body = buildJsonObject {
+                put("model", JsonPrimitive(config.model))
+                put("temperature", JsonPrimitive(0.1))
+                put("max_tokens", JsonPrimitive(512))
+                put("messages", buildJsonArray {
+                    add(buildJsonObject {
+                        put("role", JsonPrimitive("system"))
+                        put("content", JsonPrimitive(systemPrompt))
+                    })
+                    add(buildJsonObject {
+                        put("role", JsonPrimitive("user"))
+                        put("content", buildJsonArray {
+                            add(buildJsonObject {
+                                put("type", JsonPrimitive("text"))
+                                put("text", JsonPrimitive(userText))
+                            })
+                            add(buildJsonObject {
+                                put("type", JsonPrimitive("image_url"))
+                                put("image_url", buildJsonObject {
+                                    put("url", JsonPrimitive("data:$mimeType;base64,$imageBase64"))
+                                })
+                            })
+                        })
+                    })
+                })
+            }
+            executeChat(endpoint, config.apiKey, body)
+        }
+    }
+
+    private fun executeChat(endpoint: String, apiKey: String, body: JsonObject): String {
+        val request = Request.Builder()
+            .url(endpoint)
+            .header("Authorization", "Bearer $apiKey")
+            .header("Content-Type", "application/json")
+            .post(json.encodeToString(JsonObject.serializer(), body).toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val snippet = text.trim().take(120)
+                error(if (snippet.isBlank()) "HTTP ${response.code}" else "HTTP ${response.code}：$snippet")
+            }
+            val root = json.parseToJsonElement(text).jsonObject
+            return root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+                ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
+                ?: error("云端模型没有返回可解析内容")
         }
     }
 
@@ -80,8 +129,8 @@ class CloudLlmClient(
     companion object {
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(45, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
             .build()
     }
 }

@@ -1,5 +1,6 @@
 package com.yimi.ledger.nlp
 
+import com.yimi.ledger.backup.ReceiptStore
 import com.yimi.ledger.data.AppSettings
 import com.yimi.ledger.data.SettingsStore
 import com.yimi.ledger.data.db.CategoryEntity
@@ -11,8 +12,10 @@ import com.yimi.ledger.llama.ModelLifecycleManager
 import com.yimi.ledger.models.GgufValidator
 import com.yimi.ledger.models.ModelCatalog
 import com.yimi.ledger.models.ModelPaths
+import com.yimi.ledger.ocr.OcrEngine
 import java.io.File
 import java.time.LocalDate
+import java.util.Base64
 
 class ParsePipeline(
     private val l2: L2SemanticParser,
@@ -23,6 +26,8 @@ class ParsePipeline(
     private val usageObjectProvider: suspend () -> List<String> = { emptyList() },
     private val cloudLlm: CloudLlmClient? = null,
     private val parserSettingsProvider: suspend () -> AppSettings = { AppSettings() },
+    private val ocrEngine: OcrEngine? = null,
+    private val imageEncoder: suspend (File) -> ByteArray = { ReceiptStore.encodeJpegForVision(null, it) },
 ) {
     fun llmReady(): Boolean = llmModelFile() != null
 
@@ -228,7 +233,131 @@ class ParsePipeline(
         )
     }
 
+    suspend fun parseImage(
+        imageFile: File,
+        today: LocalDate = LocalDate.now(),
+        onStage: (String) -> Unit = {},
+        onRecognizedText: (String) -> Unit = {},
+    ): ParseOutcome {
+        if (!imageFile.exists() || imageFile.length() <= 0L) {
+            return ParseOutcome(emptyList(), "", engine = "none", fallbackReason = "ocr-empty", detail = "图片文件不存在")
+        }
+        val catalog = buildCatalog()
+        val appSettings = runCatching { parserSettingsProvider() }.getOrDefault(AppSettings())
+        if (appSettings.parserMode == SettingsStore.PARSER_CLOUD) {
+            return parseCloudImage(imageFile, today, catalog, appSettings, onStage)
+        }
+        val ocr = ocrEngine ?: return ParseOutcome(
+            items = emptyList(),
+            rawText = "",
+            engine = "none",
+            fallbackReason = "ocr-unavailable",
+            detail = "本地 OCR 引擎未初始化",
+        )
+        onStage("离线识别图片文字")
+        val ocrText = runCatching { ocr.recognize(imageFile) }.getOrElse { err ->
+            return ParseOutcome(
+                items = emptyList(),
+                rawText = "",
+                engine = "ocr",
+                fallbackReason = "ocr-error",
+                detail = err.message,
+            )
+        }.trim()
+        if (ocrText.isBlank()) {
+            return ParseOutcome(
+                items = emptyList(),
+                rawText = "",
+                engine = "ocr",
+                fallbackReason = "ocr-empty",
+                detail = "未在图片中识别到文字",
+            )
+        }
+        onRecognizedText(ocrText)
+        val promptInput = "$LOCAL_OCR_IMAGE_HINT\n$ocrText"
+        val outcome = parse(text = promptInput, today = today, onStage = onStage)
+        val attached = outcome.items.map { it.copy(attachmentPath = imageFile.absolutePath) }
+        return outcome.copy(
+            items = attached,
+            rawText = ocrText,
+            engine = if (attached.isNotEmpty() && outcome.engine != "none") "${outcome.engine}+OCR" else outcome.engine,
+        )
+    }
+
+    private suspend fun parseCloudImage(
+        imageFile: File,
+        today: LocalDate,
+        catalog: CatalogSnapshot,
+        settings: AppSettings,
+        onStage: (String) -> Unit,
+    ): ParseOutcome {
+        val client = cloudLlm ?: return ParseOutcome(emptyList(), "[图片记账]", "cloud-vision", "cloud-unavailable", "云端模型不可用")
+        onStage("压缩并上传图片")
+        val encoded = runCatching {
+            val bytes = imageEncoder(imageFile)
+            Base64.getEncoder().encodeToString(bytes)
+        }.getOrElse { err ->
+            return ParseOutcome(
+                items = emptyList(),
+                rawText = "[图片记账]",
+                engine = "cloud-vision:${settings.cloudLlm.model}",
+                fallbackReason = "cloud-error",
+                detail = "图片编码失败：${err.message}",
+            )
+        }
+        val prompt = BookkeepingPrompt.buildParts(
+            userText = CLOUD_IMAGE_USER_PROMPT,
+            dateTable = DateReferenceBuilder().build(today),
+            categories = catalog.categories,
+            subcategories = catalog.subcategories,
+            usageObjects = catalog.usageObjects,
+        )
+        onStage("等待云端视觉模型解析")
+        val inferStarted = System.currentTimeMillis()
+        val result = client.completeWithImage(
+            systemPrompt = prompt.system,
+            userText = prompt.user,
+            imageBase64 = encoded,
+            mimeType = "image/jpeg",
+            config = settings.cloudLlm,
+        )
+        val inferMs = System.currentTimeMillis() - inferStarted
+        val raw = result.getOrElse {
+            return ParseOutcome(
+                items = emptyList(),
+                rawText = "[图片记账]",
+                engine = "cloud-vision:${settings.cloudLlm.model}",
+                fallbackReason = "cloud-error",
+                detail = it.message,
+                rawModelOutput = null,
+                inferMs = inferMs,
+            )
+        }
+        val items = TransactionJsonParser().parse(
+            raw = raw,
+            today = today,
+            sourceText = null,
+            allowedCategories = catalog.categories,
+            allowedDetails = catalog.subcategories,
+            usageObjects = catalog.usageObjects,
+        ).map { it.copy(attachmentPath = imageFile.absolutePath) }
+        return ParseOutcome(
+            items = items,
+            rawText = "[图片记账]",
+            engine = "cloud-vision:${settings.cloudLlm.model}",
+            fallbackReason = if (items.isEmpty()) "cloud-empty" else null,
+            detail = "云端视觉模型已返回",
+            rawModelOutput = raw,
+            inferMs = inferMs,
+        )
+    }
+
     companion object {
+        private const val LOCAL_OCR_IMAGE_HINT =
+            "以下是付款订单截图或小票识别文字（同一笔订单只按实付/付款总金额记一笔，忽略原价、优惠立减、状态栏与单号）："
+        private const val CLOUD_IMAGE_USER_PROMPT =
+            "请识别这张手机付款截图、微信/支付宝账单、外卖/网购订单或纸质小票中的实际消费、收入或转账记录（同一笔订单以实付/付款金额为准，忽略原价、优惠、订单号和顶部状态栏），严格按规则只输出 JSON 数组。"
+
         internal fun engineNameFor(model: File): String = when (model.name) {
             ModelCatalog.MINICPM_FILE -> "MiniCPM5-2B"
             "Qwen3.5-0.8B-Q4_K_M.gguf" -> "Qwen3.5-0.8B"

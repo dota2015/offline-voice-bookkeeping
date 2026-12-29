@@ -35,6 +35,7 @@ class AppContainer(context: Context) {
     val settings = SettingsStore(appContext)
     val modelManager = ModelManager(appContext)
     val asr = SherpaOnnxAsrEngine(appContext)
+    val ocr = com.yimi.ledger.ocr.MlKitOcrEngine(appContext)
     val llama = LlamaBridge()
     val cloudLlm = com.yimi.ledger.nlp.CloudLlmClient()
     val lifecycle = ModelLifecycleManager(llama, appScope)
@@ -48,6 +49,8 @@ class AppContainer(context: Context) {
         usageObjectProvider = { (listOf("自己") + books.usageObjects().map { it.name }).distinct() },
         cloudLlm = cloudLlm,
         parserSettingsProvider = { settings.settings.first() },
+        ocrEngine = ocr,
+        imageEncoder = { com.yimi.ledger.backup.ReceiptStore.encodeJpegForVision(appContext, it) },
     )
     val selfTest = SelfTestController(appScope, pipeline)
     val webDav = WebDavClient()

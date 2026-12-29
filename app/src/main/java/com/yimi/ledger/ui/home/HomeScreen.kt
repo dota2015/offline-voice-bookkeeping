@@ -85,6 +85,14 @@ import com.yimi.ledger.ui.theme.moneyYuan
 import com.yimi.ledger.ui.voice.VoiceLivePanel
 import com.yimi.ledger.ui.voice.VoicePhase
 import com.yimi.ledger.ui.voice.VoiceSessionViewModel
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -96,22 +104,68 @@ fun HomeScreen(
     onRequestMic: () -> Unit,
     asrReady: Boolean = true,
     llmReady: Boolean = true,
+    isCloudMode: Boolean = false,
     onOpenModels: () -> Unit = {},
     onOpenBudget: () -> Unit = {},
+    onExternalPickerStart: () -> Unit = {},
     accounts: List<com.yimi.ledger.data.db.AccountEntity> = emptyList(),
 ) {
     val home by homeViewModel.state.collectAsState()
     val voice by voiceViewModel.state.collectAsState()
     val context = LocalContext.current
     val app = context.applicationContext as LedgerApp
+    val scope = rememberCoroutineScope()
     val categoryRows by app.container.books.observeCategories().collectAsState(initial = emptyList())
     val usageObjects by app.container.books.observeUsageObjects().collectAsState(initial = emptyList())
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
     var typed by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
     var keyboardOpen by remember { mutableStateOf(false) }
+    var imagePickerOpen by remember { mutableStateOf(false) }
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
     var missingModelPrompt by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val pickImageForParse = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val path = withContext(Dispatchers.IO) {
+                com.yimi.ledger.backup.ReceiptStore.copyFromUri(context, uri)
+            }
+            voiceViewModel.parseImage(File(path), isCloudMode = isCloudMode)
+        }
+    }
+
+    val takePhotoForParse = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture(),
+    ) { success ->
+        val file = pendingCameraFile
+        pendingCameraFile = null
+        if (!success || file == null) {
+            runCatching { file?.delete() }
+            return@rememberLauncherForActivityResult
+        }
+        voiceViewModel.parseImage(file, isCloudMode = isCloudMode)
+    }
+
+    fun launchReceiptCamera() {
+        val (file, uri) = com.yimi.ledger.backup.ReceiptStore.createCameraCaptureTarget(context)
+        pendingCameraFile = file
+        onExternalPickerStart()
+        takePhotoForParse.launch(uri)
+    }
+
+    val requestCameraPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            launchReceiptCamera()
+        } else {
+            android.widget.Toast.makeText(context, "需要相机权限才能拍照识图记账", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(Bg)) {
         val palette = com.yimi.ledger.ui.theme.CurrentPalette
@@ -249,7 +303,7 @@ fun HomeScreen(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
                     modifier = Modifier
@@ -270,7 +324,7 @@ fun HomeScreen(
                                 },
                             )
                         }
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -279,7 +333,25 @@ fun HomeScreen(
                 }
                 Box(
                     Modifier
-                        .size(48.dp)
+                        .size(46.dp)
+                        .shadow(8.dp, CircleShape, ambientColor = Color(0x14111827), spotColor = Color(0x22111827))
+                        .clip(CircleShape)
+                        .background(SurfaceWhite)
+                        .border(1.dp, Hairline, CircleShape)
+                        .clickable {
+                            if (!llmReady) {
+                                missingModelPrompt = true
+                            } else {
+                                imagePickerOpen = true
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.PhotoCamera, contentDescription = "识图记账", tint = com.yimi.ledger.ui.theme.BrandAccent)
+                }
+                Box(
+                    Modifier
+                        .size(46.dp)
                         .shadow(8.dp, CircleShape, ambientColor = Color(0x14111827), spotColor = Color(0x22111827))
                         .clip(CircleShape)
                         .background(SurfaceWhite)
@@ -293,7 +365,7 @@ fun HomeScreen(
                 }
                 Box(
                     Modifier
-                        .size(48.dp)
+                        .size(46.dp)
                         .clip(CircleShape)
                         .background(SurfaceWhite)
                         .border(1.dp, Hairline, CircleShape)
@@ -307,6 +379,74 @@ fun HomeScreen(
                 Text(it, color = ExpenseRed, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             }
         }
+    }
+
+    if (imagePickerOpen) {
+        AlertDialog(
+            onDismissRequest = { imagePickerOpen = false },
+            title = { Text("拍照 / 传图记账", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        if (isCloudMode) {
+                            "当前为云端模型模式：将直接上传小票或支付截图给云端模型识图解析，并自动保存为小票附件。"
+                        } else {
+                            "当前为本地模型模式：先用离线本地 OCR 提取图片文字，再交由端侧模型解析，全程不上传图片。"
+                        },
+                        color = InkSecondary,
+                        fontSize = 13.sp,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(com.yimi.ledger.ui.theme.BrandAccent)
+                                .clickable {
+                                    imagePickerOpen = false
+                                    val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                                        context,
+                                        android.Manifest.permission.CAMERA,
+                                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                    if (granted) {
+                                        launchReceiptCamera()
+                                    } else {
+                                        onExternalPickerStart()
+                                        requestCameraPermission.launch(android.Manifest.permission.CAMERA)
+                                    }
+                                }
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("拍照识图", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(FillMuted)
+                                .clickable {
+                                    imagePickerOpen = false
+                                    onExternalPickerStart()
+                                    pickImageForParse.launch("image/*")
+                                }
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("相册选图", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { imagePickerOpen = false }) { Text("取消", color = InkSecondary) }
+            },
+            containerColor = SurfaceWhite,
+        )
     }
 
     if (missingModelPrompt || voice.needsModelDownload) {
