@@ -66,7 +66,7 @@ fun AppLockScreen(
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "霞姐记账",
+                text = "霞姐AI记账",
                 color = Ink,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,

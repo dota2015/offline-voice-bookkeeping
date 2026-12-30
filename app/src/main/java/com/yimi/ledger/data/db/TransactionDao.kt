@@ -73,6 +73,16 @@ interface TransactionDao {
 
     @Query(
         """
+        SELECT * FROM transactions
+        WHERE ledgerId = :ledgerId AND date >= :startDate AND date <= :endDate AND pendingPost = 0
+          AND type != 'transfer'
+        ORDER BY date DESC, createdAt DESC
+        """,
+    )
+    fun observeInDateRange(ledgerId: Long, startDate: String, endDate: String): Flow<List<TransactionEntity>>
+
+    @Query(
+        """
         SELECT type, COALESCE(SUM(amount), 0) AS total
         FROM transactions
         WHERE ledgerId = :ledgerId AND date LIKE :monthPrefix || '%' AND pendingPost = 0

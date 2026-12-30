@@ -72,7 +72,7 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
             }
             ActionChip("复制全部") {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("霞姐记账诊断日志", text))
+                clipboard.setPrimaryClip(ClipData.newPlainText("霞姐AI记账诊断日志", text))
                 hint = "已复制到剪贴板"
             }
             ActionChip("分享") {

@@ -103,7 +103,7 @@ object DiagnosticLog {
         val model = ModelPaths.llmModel(context)
         val gguf = model?.let { GgufValidator.validate(it, expectedSize = com.yimi.ledger.models.ModelCatalog.MINICPM_SIZE) }
         val header = buildString {
-            appendLine("霞姐记账诊断日志")
+            appendLine("霞姐AI记账诊断日志")
             appendLine(lastExitSummary(context))
             appendLine("version=${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             appendLine("device=${Build.MANUFACTURER} ${Build.MODEL}")

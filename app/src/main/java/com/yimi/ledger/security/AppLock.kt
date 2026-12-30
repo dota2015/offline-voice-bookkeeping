@@ -36,7 +36,7 @@ object AppLockPolicy {
  * Bridges Android's native biometric + device credential authentication across API 26..35+.
  */
 object AppLockAuth {
-    private const val TITLE = "解锁霞姐记账"
+    private const val TITLE = "解锁霞姐AI记账"
     private const val SUBTITLE = "使用指纹、人脸或手机锁屏密码验证"
 
     fun isDeviceSecure(context: Context): Boolean {

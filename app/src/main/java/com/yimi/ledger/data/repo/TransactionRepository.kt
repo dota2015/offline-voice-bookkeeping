@@ -16,6 +16,12 @@ class TransactionRepository(
     fun observeMonth(monthPrefix: String, ledgerId: Long = DefaultCatalog.DEFAULT_LEDGER_ID) =
         dao.observeMonth(ledgerId, monthPrefix)
 
+    fun observeInDateRange(
+        startDate: String,
+        endDate: String,
+        ledgerId: Long = DefaultCatalog.DEFAULT_LEDGER_ID,
+    ) = dao.observeInDateRange(ledgerId, startDate, endDate)
+
     fun observeMonthlyTotals(monthPrefix: String, ledgerId: Long = DefaultCatalog.DEFAULT_LEDGER_ID) =
         dao.observeMonthlyTotals(ledgerId, monthPrefix)
 

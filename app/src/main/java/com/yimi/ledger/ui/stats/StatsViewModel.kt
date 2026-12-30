@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.yimi.ledger.data.db.CategoryTotal
 import com.yimi.ledger.data.db.DailyTotal
 import com.yimi.ledger.data.db.DimensionTotal
+import com.yimi.ledger.data.db.TransactionEntity
 import com.yimi.ledger.di.AppContainer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.YearMonth
 
 enum class StatsMode { EXPENSE, INCOME }
@@ -30,12 +32,18 @@ data class StatsUiState(
     val yearly: List<com.yimi.ledger.data.db.MonthTotal> = emptyList(),
     val expenseTotal: Double = 0.0,
     val incomeTotal: Double = 0.0,
+    val comparisons: List<ComparisonItem> = emptyList(),
+    val previousTotal: Double = 0.0,
+    val currentTransactionsByLabel: Map<String, List<TransactionEntity>> = emptyMap(),
+    val itemHistories: Map<String, List<HistoryBucket>> = emptyMap(),
+    val currentPeriodLabel: String = "",
+    val previousPeriodLabel: String = "",
 ) {
     val activeTotal: Double get() = if (mode == StatsMode.EXPENSE) expenseTotal else incomeTotal
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class StatsViewModel(container: AppContainer) : ViewModel() {
+class StatsViewModel(private val container: AppContainer) : ViewModel() {
     private val month = MutableStateFlow(YearMonth.now())
     private val mode = MutableStateFlow(StatsMode.EXPENSE)
     private val range = MutableStateFlow(StatsRange.MONTH)
@@ -55,6 +63,13 @@ class StatsViewModel(container: AppContainer) : ViewModel() {
             currentRange == StatsRange.YEAR -> container.repository.observeYearUsageObjectBreakdown(ym.year.toString(), id)
             else -> container.repository.observeUsageObjectBreakdown(ym.toString(), id)
         }
+    }
+
+    private val windowTransactions = combine(month, range, ledgerId) { ym, currentRange, settings ->
+        Triple(ym, currentRange, settings.currentLedgerId)
+    }.flatMapLatest { (ym, currentRange, id) ->
+        val (startDate, endDate) = StatsAnalytics.dateWindow(ym, currentRange)
+        container.repository.observeInDateRange(startDate, endDate, id)
     }
 
     private val controls = combine(month, mode, range, dimension) { ym, currentMode, currentRange, currentDimension ->
@@ -110,6 +125,16 @@ class StatsViewModel(container: AppContainer) : ViewModel() {
                 incomeTotal = incomeCats.sumOf { it.total },
             )
         }
+    }.combine(windowTransactions) { base, txns ->
+        val (currLabel, prevLabel) = StatsAnalytics.periodLabels(base.month, base.range)
+        base.copy(
+            comparisons = StatsAnalytics.buildComparison(txns, base.month, base.range, base.mode, base.dimension),
+            previousTotal = StatsAnalytics.previousPeriodTotal(txns, base.month, base.range, base.mode),
+            currentTransactionsByLabel = StatsAnalytics.groupCurrentTransactions(txns, base.month, base.range, base.mode, base.dimension),
+            itemHistories = StatsAnalytics.buildItemHistories(txns, base.month, base.range, base.mode, base.dimension),
+            currentPeriodLabel = currLabel,
+            previousPeriodLabel = prevLabel,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUiState())
 
     fun shiftMonth(delta: Long) {
@@ -126,6 +151,14 @@ class StatsViewModel(container: AppContainer) : ViewModel() {
 
     fun setDimension(next: StatsDimension) {
         dimension.value = next
+    }
+
+    fun updateTransaction(entity: TransactionEntity) {
+        viewModelScope.launch { container.repository.update(entity) }
+    }
+
+    fun deleteTransaction(entity: TransactionEntity) {
+        viewModelScope.launch { container.repository.delete(entity) }
     }
 
     companion object {

@@ -181,7 +181,7 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    Text("霞姐记账", color = palette.headerTitleColor, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                    Text("霞姐AI记账", color = palette.headerTitleColor, fontWeight = FontWeight.Bold, fontSize = 22.sp)
                     Text(home.currentLedgerName, color = palette.headerSubtitleColor, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
                 }
                 Text(
